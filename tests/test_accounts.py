@@ -157,6 +157,17 @@ def test_sign_out_makes_the_cookie_useless(app, signed_in):
     assert thief.get("/").request.path == "/entrar"
 
 
+def test_answers_that_arrive_at_once_do_not_break_the_forms(signed_in):
+    cookie = signed_in.client.get_cookie("__Host-lleno").value
+    token = signed_in.get("/sesion").json["token"]
+    # Another answer, asked before that one, arrives later with the previous cookie.
+    signed_in.client.set_cookie("__Host-lleno", cookie, secure=True)
+    headers = {**signed_in.options["headers"], "X-CSRFToken": token}
+    options = {**signed_in.options, "headers": headers}
+    answer = signed_in.client.post("/sincronizar", json={"changes": [], "digest": None}, **options)
+    assert answer.status_code == 200
+
+
 def test_sign_in_again_closes_the_previous_session(signed_in, store):
     signed_in.send("/entrar", page="/contrasena", name=NAME, password=PASSWORD)
     with closing(sqlite3.connect(store.path)) as db:

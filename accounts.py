@@ -3,6 +3,7 @@
 from ipaddress import ip_address, ip_network
 
 from flask import Blueprint, abort, current_app, g, make_response, redirect, render_template, request, session, url_for
+from flask_wtf.csrf import generate_csrf
 from werkzeug.wrappers import Response
 
 from limits import WINDOW_MINUTES, Limiter
@@ -71,6 +72,8 @@ def start_session(user_id: int) -> Response:
     leave()
     session[TOKEN] = store().open_session(user_id)
     session.permanent = True
+    # Every answer sends the cookie again. With the code already in it, those that arrive at once are all the same.
+    generate_csrf()
     return redirect(url_for(HOME))
 
 

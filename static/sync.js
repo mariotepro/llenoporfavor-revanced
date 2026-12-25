@@ -25,7 +25,7 @@ async function call(path, options = {}, timeout = TIMEOUT_MS) {
 
 async function leaveFor(asked) {
   const page = asked === CHANGE_PASSWORD ? CHANGE_PASSWORD : SIGN_IN;
-  if (page === SIGN_IN) {
+  if (asked === SIGN_IN) {
     await forgetCopy();
   }
   location.replace(page);
