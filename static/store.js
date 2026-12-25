@@ -5,6 +5,9 @@ import { emptyCopy } from "./copy.js";
 const COPIES = "copies";
 const PHOTOS = "photos";
 const USER = "user";
+// The photos of the expenses share their place with those that wait to be read, whose codes go before these.
+const UNSENT = "~1";
+const SENT = "~2";
 
 function finished(request) {
   return new Promise((resolve, reject) => {
@@ -62,7 +65,7 @@ export async function enter(user) {
 
 // Photos of whoever uses the app now, the oldest first.
 export async function myPhotos() {
-  const all = await ask(PHOTOS, (store) => store.getAll());
+  const all = await ask(PHOTOS, (store) => store.getAll(IDBKeyRange.upperBound(UNSENT)));
   return all.filter((item) => item.user === currentUser()).sort((a, b) => a.at - b.at);
 }
 
@@ -70,11 +73,47 @@ export const keepPhotos = (item) =>
   ask(PHOTOS, (store) => store.put({ user: currentUser(), at: Date.now(), ...item }), "readwrite");
 export const forgetPhotos = (id) => ask(PHOTOS, (store) => store.delete(id), "readwrite");
 
-// Deletes everything of whoever leaves.
-export async function forgetAll() {
-  for (const { id } of await myPhotos()) {
+// Keeps a photo of an expense until the server has it.
+export const keepPhoto = (code, blob) =>
+  ask(PHOTOS, (store) => store.put({ id: UNSENT + code, user: currentUser(), code, blob }), "readwrite");
+
+// Keeps a photo that the server also has, to see it without coverage.
+export async function keepSentPhoto(code, blob) {
+  await ask(PHOTOS, (store) => store.put({ id: SENT + code, code, blob }), "readwrite");
+  await forgetPhotos(UNSENT + code);
+}
+
+// The server does not want it, so it stays only here.
+export const keepRefusedPhoto = (photo) =>
+  ask(PHOTOS, (store) => store.put({ ...photo, isRefused: true }), "readwrite");
+
+export async function photoOf(code) {
+  const [sent, unsent] = await Promise.all([SENT, UNSENT].map((place) => ask(PHOTOS, (store) => store.get(place + code))));
+  return (sent ?? unsent)?.blob;
+}
+
+export async function unsentPhotos() {
+  const all = await ask(PHOTOS, (store) => store.getAll(IDBKeyRange.bound(UNSENT, SENT)));
+  return all.filter((photo) => photo.user === currentUser() && !photo.isRefused);
+}
+
+// Forgets the photos that no expense has any more.
+export async function forgetUnusedPhotos(used) {
+  const sent = await ask(PHOTOS, (store) => store.getAllKeys(IDBKeyRange.lowerBound(SENT)));
+  for (const id of sent.filter((one) => !used.has(one.slice(SENT.length)))) {
     await forgetPhotos(id);
   }
+}
+
+const forgetSentPhotos = () => ask(PHOTOS, (store) => store.delete(IDBKeyRange.lowerBound(SENT)), "readwrite");
+
+// Deletes everything of whoever leaves.
+export async function forgetAll() {
+  const all = await ask(PHOTOS, (store) => store.getAll(IDBKeyRange.upperBound(SENT)));
+  for (const { id } of all.filter((photo) => photo.user === currentUser())) {
+    await forgetPhotos(id);
+  }
+  await forgetSentPhotos();
   await ask(COPIES, (store) => store.delete(currentUser()), "readwrite");
   localStorage.removeItem(USER);
 }
@@ -84,5 +123,6 @@ export async function forgetCopy() {
   if (await readCopy()) {
     await updateCopy((copy) => Object.assign(copy, emptyCopy(copy.user), { changes: copy.changes }));
   }
+  await forgetSentPhotos();
   localStorage.removeItem(USER);
 }

@@ -7,14 +7,15 @@
   <li><strong>Tu contraseña:</strong> guardamos un código que sirve para comprobarla, pero no la contraseña.</li>
   <li><strong>Tus dispositivos:</strong> cuándo entraste en cada uno y cuándo lo usaste por última vez. Si pasas {{ session_days }} días sin usar la app, tendrás que volver a entrar.</li>
   <li><strong>Tus vehículos y tus gastos:</strong> los datos que escribes o confirmas, hasta que los borras. El administrador no puede verlos desde la app, pero quien controla el servidor sí puede abrir los archivos.</li>
+  <li><strong>Las fotos de tus gastos:</strong> se guardan en el servidor con el gasto, hasta que las quitas o borras el gasto. Una factura puede llevar tu nombre, tu dirección o tu DNI: tápalos antes si no quieres guardarlos. La app quita el lugar donde se hizo la foto.</li>
   {% if can_read %}
-  <li><strong>Tus fotos:</strong> la app las envía a Anthropic, la empresa de Claude, para leerlas, y no las guarda en su servidor. Antes quita el lugar donde se hicieron. Con ellas van la fecha, el combustible del vehículo y sus últimos kilómetros. Anthropic dice que borra lo que recibe en 30 días como mucho, salvo que la ley o sus normas de uso le hagan guardarlo más tiempo. Si no quieres enviar nada, apunta los gastos a mano.</li>
+  <li><strong>La lectura de las fotos:</strong> si eliges leerlas, la app las envía a Anthropic, la empresa de Claude, para leerlas. Con ellas van la fecha, el combustible del vehículo y sus últimos kilómetros. Anthropic dice que borra lo que recibe en 30 días como mucho, salvo que la ley o sus normas de uso le hagan guardarlo más tiempo. Si no quieres enviar nada, apunta los gastos a mano.</li>
   {% endif %}
   <li><strong>Los accesos:</strong> durante {{ access_days }} días, cuándo y desde qué dirección de internet se entra, se falla al entrar, se crea una cuenta, se invita a alguien o se cambia una contraseña.</li>
 </ul>
 <h2>En tu móvil</h2>
 <ul>
-  <li><strong>Una copia de tus vehículos y tus gastos:</strong> así puedes usar la app sin cobertura. Se borra al salir de tu cuenta.</li>
+  <li><strong>Una copia de tus vehículos, tus gastos y las fotos que has hecho o visto en él:</strong> así puedes usar la app sin cobertura. Se borra al salir de tu cuenta.</li>
   <li><strong>Lo que cambias sin cobertura:</strong> espera en el móvil hasta que se envía. Si tu sesión se cierra desde otro sitio, se queda hasta que vuelvas a entrar.</li>
   {% if can_read %}<li><strong>Las fotos que aún no has revisado:</strong> hasta que guardas el gasto, las descartas o sales de tu cuenta.</li>{% endif %}
   <li><strong>Una cookie y los archivos de la app:</strong> para que sigas dentro y se abra sin cobertura.</li>

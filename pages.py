@@ -15,9 +15,10 @@ from reader import JPEG_START, MAX_PHOTOS, MINUTES_IN_DAY, READINGS_EACH_DAY, Ca
 
 READ_PAGE = "pages.read"
 SYNC_PAGE = "pages.synchronize"
+PHOTO_PAGE = "pages.add_photo"
 APP = "pages.app"
 # These answer with data, so nobody would see a page to sign in.
-FOR_THE_APP = ("pages.session_data", SYNC_PAGE, READ_PAGE)
+FOR_THE_APP = ("pages.session_data", SYNC_PAGE, READ_PAGE, PHOTO_PAGE, "pages.photo")
 # The phone sends the rest in the next one.
 MAX_CHANGES = 20
 MAX_BASES = 100
@@ -121,6 +122,23 @@ def checked_change(change) -> dict:
     if not checked["code"] or not checked["version"]:
         raise records.Wrong("code")
     return checked
+
+
+@pages.post("/fotos/<code>")
+def add_photo(code: str) -> Response:
+    """Save a photo that an expense is going to have, and tell whether it is saved."""
+    data = request.get_data()
+    is_right = data.startswith(JPEG_START) and len(code) <= records.LIMITS["code"]
+    return jsonify(saved=is_right and garage().add_photo(g.user["id"], code, data))
+
+
+@pages.get("/fotos/<code>")
+def photo(code: str) -> Response:
+    """Return a photo to its owner."""
+    data = garage().photo(g.user["id"], code)
+    if data is None:
+        abort(404)
+    return current_app.response_class(data, mimetype="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
 @pages.post("/leer")
