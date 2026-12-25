@@ -2,16 +2,21 @@
 
 import hashlib
 import logging
+import os
 from pathlib import Path
 
 import waitress
 from flask import Flask, render_template, url_for
 from flask_wtf import CSRFProtect
+from flask_wtf.csrf import CSRFError
 from werkzeug.exceptions import HTTPException, InternalServerError, NotFound, RequestEntityTooLarge
 from werkzeug.wrappers import Response
 
+from accounts import accounts
+from store import SESSION_LASTS, Store
+
 # A test checks that compose.yaml installs this same version.
-VERSION = "0.1"
+VERSION = "0.2"
 PORT = 8000
 THREADS = 8
 STATIC_FOLDER = Path(__file__).parent / "static"
@@ -34,6 +39,7 @@ ERRORS = {
     RequestEntityTooLarge.code: ("Has enviado demasiados datos", "Prueba con un archivo más pequeño."),
     InternalServerError.code: ("Algo ha fallado", "No es culpa tuya. Vuelve a probar dentro de un momento."),
 }
+OLD_FORM = ("La página ha caducado", "No hemos guardado nada. Vuelve al inicio y prueba otra vez.")
 OTHER_ERROR = ("No podemos abrir esta página", "Vuelve al inicio y prueba otra vez.")
 
 
@@ -45,7 +51,7 @@ def fingerprint(filename: str) -> str:
 def show_error(error: HTTPException) -> tuple[str, int]:
     """Explain the error in plain words. The technical reason only goes to the log."""
     code = error.code or InternalServerError.code
-    title, advice = ERRORS.get(code, OTHER_ERROR)
+    title, advice = OLD_FORM if isinstance(error, CSRFError) else ERRORS.get(code, OTHER_ERROR)
     return render_template("error.html", title=title, advice=advice), code
 
 
@@ -57,11 +63,24 @@ def protect(response: Response) -> Response:
     return response
 
 
-def create_app() -> Flask:
-    """Create the website."""
+def create_app(store: Store, secret_key: str) -> Flask:
+    """Create the website on top of the data. The key signs the cookies."""
     app = Flask(__name__)
+    app.config.update(
+        STORE=store,
+        SECRET_KEY=secret_key,
+        MAX_CONTENT_LENGTH=MAX_BODY_BYTES,
+        # The prefix makes browsers reject the cookies that other websites of the same domain could set.
+        SESSION_COOKIE_NAME="__Host-lleno",
+        SESSION_COOKIE_SECURE=True,
+        SESSION_COOKIE_SAMESITE="Lax",
+        PERMANENT_SESSION_LIFETIME=SESSION_LASTS,
+        # The form tokens last as long as the session, so a page left open keeps working.
+        WTF_CSRF_TIME_LIMIT=None,
+    )
+    # First, so that a form from another website does not even reach the accounts.
     CSRFProtect(app)
-    app.config["MAX_CONTENT_LENGTH"] = MAX_BODY_BYTES
+    app.register_blueprint(accounts)
     versions = {path.name: fingerprint(path.name) for path in STATIC_FOLDER.iterdir()}
 
     @app.template_global()
@@ -84,7 +103,17 @@ def create_app() -> Flask:
 def main() -> None:
     """Serve the website until the container stops."""
     logging.basicConfig(level=logging.INFO)
-    waitress.serve(create_app(), port=PORT, threads=THREADS, ident=None, max_request_body_size=MAX_SERVER_BODY_BYTES)
+    waitress.serve(
+        create_app(Store(os.environ["LLENO_DB"]), os.environ["LLENO_KEY"]),
+        port=PORT,
+        threads=THREADS,
+        ident=None,
+        max_request_body_size=MAX_SERVER_BODY_BYTES,
+        # The last address is the one that the proxy has seen. The previous ones are written by anyone.
+        trusted_proxy="*",
+        trusted_proxy_count=1,
+        trusted_proxy_headers={"x-forwarded-for"},
+    )
 
 
 if __name__ == "__main__":

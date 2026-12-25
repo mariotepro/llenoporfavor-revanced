@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Invitación creada{% endblock %}
+{% block content %}
+<h1>Invitación creada</h1>
+<p>Copia el código y envíaselo a la persona que quieras invitar. No podrás volver a verlo.</p>
+<p class="code">{{ code }}</p>
+<p>Sirve para crear una sola cuenta y caduca en {{ invitation_days }} días.</p>
+<p><a href="{{ url_for('accounts.account') }}">Volver a tu cuenta</a></p>
+{% endblock %}

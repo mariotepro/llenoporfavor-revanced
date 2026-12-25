@@ -2,7 +2,7 @@
 
 Una app web para el móvil con los gastos de tus vehículos: repostajes, mantenimiento, seguro e ITV. Es la segunda versión de un proyecto de fin de curso de 2015.
 
-Por ahora solo está la base: una página de inicio, las pruebas y la imagen de Docker.
+Por ahora se puede entrar, crear una cuenta con invitación y cambiar la contraseña. Los vehículos y los gastos llegarán después.
 
 ## Desarrollo
 
@@ -10,18 +10,25 @@ Por ahora solo está la base: una página de inicio, las pruebas y la imagen de 
 pip install --require-hashes -r requirements-dev.txt
 playwright install chromium
 pytest --cov
+export LLENO_DB=lleno.db LLENO_KEY=solo-para-desarrollo
+python passwords.py tu-nombre
 python web.py
 ```
 
-La app queda en <http://localhost:8000>.
+La app queda en <http://localhost:8000>. `passwords.py` enseña la contraseña temporal con la que entrar.
 
 Las dependencias se cambian en los ficheros `.in` y se fijan con `uv pip compile --generate-hashes --python-version 3.13 --no-header requirements.in -o requirements.txt`, y lo mismo con `requirements-dev`.
 
 ## Despliegue
 
-1. Copia `compose.yaml` en el servidor y define `LLENO_REGISTRY`, el registro de imágenes, en un fichero `.env` a su lado.
+1. Copia `compose.yaml` en el servidor. A su lado, crea un fichero `.env` con permisos `600` y dos valores: `LLENO_REGISTRY`, el registro de imágenes, y `LLENO_KEY`, la clave que firma las cookies. Crea la clave con `openssl rand -hex 32`. Si la cambias, todos tendrán que volver a entrar.
 2. Arranca la app con `docker compose up -d`.
-3. Pon delante un proxy con HTTPS. La app solo admite conexiones desde el propio servidor. Si el proxy está en otro sitio, cambia `127.0.0.1` en `compose.yaml` por una dirección a la que solo llegue el proxy.
+3. Pon delante un proxy con HTTPS, porque sin él no se puede entrar. El proxy tiene que añadir la dirección del visitante al final de `X-Forwarded-For`. La app solo admite conexiones desde el propio servidor. Si el proxy está en otro sitio, cambia `127.0.0.1` en `compose.yaml` por una dirección a la que solo llegue el proxy.
+4. Crea el administrador con `docker compose exec llenoporfavor python passwords.py su-nombre`. Verás una contraseña temporal una sola vez; la app pide cambiarla al entrar.
+
+El mismo comando da una contraseña temporal a quien haya olvidado la suya y cierra sus sesiones.
+
+Los datos están en el volumen `data`.
 
 ## Publicar una versión
 

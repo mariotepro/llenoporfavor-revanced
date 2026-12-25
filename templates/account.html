@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Tu cuenta{% endblock %}
+{% block content %}
+<h1>Tu cuenta</h1>
+<p>Has entrado como {{ g.user.name }}.</p>
+<p><a href="{{ url_for('accounts.change_password') }}">Cambiar contraseña</a></p>
+<p><a href="{{ url_for('accounts.privacy') }}">Qué guarda la app</a></p>
+{% if g.user.is_admin %}
+<form method="post" action="{{ url_for('accounts.invite') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button class="secondary">Crear una invitación</button>
+</form>
+{% endif %}
+<form method="post" action="{{ url_for('accounts.sign_out') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button class="secondary">Salir</button>
+</form>
+<p><a href="{{ url_for('home') }}">Volver al inicio</a></p>
+{% endblock %}

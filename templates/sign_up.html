@@ -1,0 +1,17 @@
+{% extends "form.html" %}
+{% block title %}Crear cuenta{% endblock %}
+{% block intro %}<p>Para crear una cuenta necesitas una invitación.</p>{% endblock %}
+{% block fields %}
+<label>Código de la invitación
+  <input name="code" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+</label>
+<label>Nombre de usuario
+  <input name="name" value="{{ name }}" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+</label>
+{% include "new_password.html" %}
+<button>Crear cuenta</button>
+{% endblock %}
+{% block after %}
+<p><a href="{{ url_for('accounts.sign_in') }}">Ya tengo cuenta</a></p>
+<p><a href="{{ url_for('accounts.privacy') }}">Qué guarda la app</a></p>
+{% endblock %}

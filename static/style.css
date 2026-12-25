@@ -33,3 +33,74 @@ a:focus-visible {
   outline: 3px solid #ff3b30;
   outline-offset: 4px;
 }
+
+form,
+label {
+  display: grid;
+  gap: 1rem;
+}
+
+label,
+small {
+  color: #a6a6a6;
+  font-size: 0.875rem;
+}
+
+label {
+  gap: 0.3rem;
+}
+
+input,
+button {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 3rem;
+  font: inherit;
+  font-size: 1rem;
+}
+
+input {
+  padding: 0.6rem 0.9rem;
+  border: 1px solid #737373;
+  border-radius: 0.9rem;
+  background: #161616;
+  color: #fff;
+}
+
+button {
+  border: 1px solid #fff;
+  border-radius: 99px;
+  background: #fff;
+  color: #000;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.secondary {
+  background: none;
+  color: #fff;
+}
+
+input:focus-visible,
+button:focus-visible {
+  outline: 3px solid #ff3b30;
+  outline-offset: 2px;
+}
+
+.problem {
+  padding: 0.8rem 1rem;
+  border-radius: 0.9rem;
+  background: #ff3b30;
+  color: #000;
+}
+
+.code {
+  font: 700 1.5rem/1.5 ui-monospace, monospace;
+}
+
+ul {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding-left: 1.25rem;
+}

@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>Lleno, por favor</h1>
-<p>Los gastos de tus vehículos, en un solo sitio. Estamos preparando la app.</p>
+<h1>Hola, {{ g.user.name }}</h1>
+<p>Ya tienes tu cuenta. Lo siguiente será añadir tus vehículos y sus gastos.</p>
+<p><a href="{{ url_for('accounts.account') }}">Tu cuenta</a></p>
 {% endblock %}
