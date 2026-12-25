@@ -4,9 +4,15 @@ const MIN_SWIPE = 70;
 // These scroll sideways, or need the finger for something else.
 const NOT_SWIPED = ".chips, .tabs, input, select, textarea";
 
-navigator.serviceWorker
-  ?.register(document.currentScript.dataset.worker)
-  .catch((error) => console.warn("There will be no page without coverage", error));
+const { worker } = document.currentScript.dataset;
+
+addEventListener("load", async () => {
+  try {
+    await navigator.serviceWorker?.register(worker);
+  } catch (error) {
+    console.warn("There will be no page without coverage", error);
+  }
+});
 
 let start = null;
 let hasChanges = false;
