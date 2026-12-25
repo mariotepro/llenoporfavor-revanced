@@ -1,0 +1,10 @@
+{% extends "sheet.html" %}
+{% block title %}¿De qué vehículo?{% endblock %}
+{% block back %}{{ url_for("pages.home") }}{% endblock %}
+{% block content %}
+<div class="tiles">
+  {% for v in vehicles %}
+  <a class="card" href="{{ url_for('pages.choose_kind', vehicle_id=v.id) }}">{{ icon(v.icon, v.color) }}<b>{{ v.name }}</b></a>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -18,7 +18,7 @@ PASSWORD = "password"
 SIGN_IN_PAGE = "sign_in.html"
 SIGN_UP_PAGE = "sign_up.html"
 PASSWORD_PAGE = "password.html"
-PUBLIC = ("static", "manifest", "accounts.sign_in", "accounts.sign_up", "accounts.privacy")
+PUBLIC = ("static", "manifest", "worker", "offline", "accounts.sign_in", "accounts.sign_up", "accounts.privacy")
 CHANGE_PASSWORD = "accounts.change_password"
 ALLOWED_WITH_TEMPORARY = (*PUBLIC, CHANGE_PASSWORD, "accounts.sign_out")
 WRONG = "El nombre o la contraseña no son correctos. Revísalos y vuelve a probar."
@@ -62,7 +62,7 @@ def start_session(user_id: int) -> Response:
     leave()
     session[TOKEN] = store().open_session(user_id)
     session.permanent = True
-    return redirect(url_for("home"))
+    return redirect(url_for("pages.home"))
 
 
 def leave() -> None:
@@ -119,7 +119,7 @@ def rules() -> dict:
 def sign_in() -> Response | str | tuple[str, int]:
     """Open a session."""
     if request.method == "GET":
-        return redirect(url_for("home")) if g.user else render_template(SIGN_IN_PAGE)
+        return redirect(url_for("pages.home")) if g.user else render_template(SIGN_IN_PAGE)
     name, password = typed_name(), request.form[PASSWORD]
     if not may_try(name):
         record("limited")
@@ -151,7 +151,7 @@ def sign_out() -> Response:
 def sign_up() -> Response | str | tuple[str, int]:
     """Create an account with an invitation."""
     if request.method == "GET":
-        return redirect(url_for("home")) if g.user else render_template(SIGN_UP_PAGE)
+        return redirect(url_for("pages.home")) if g.user else render_template(SIGN_UP_PAGE)
     # It is read aloud or copied from a message, so spaces and dashes may slip in.
     code = "".join(filter(str.isalnum, request.form["code"].lower()))
     name, password = typed_name(), request.form[PASSWORD]

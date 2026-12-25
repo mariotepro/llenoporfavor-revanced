@@ -84,5 +84,5 @@ def browser(app):
 @pytest.fixture
 def signed_in(browser, admin):
     """Browser where the admin has signed in."""
-    assert "Hola, ana" in browser.sign_in().text
+    assert browser.sign_in().request.path == "/"
     return browser

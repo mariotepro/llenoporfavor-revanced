@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block body %}
+<main class="plain">
+  <img src="{{ static_url('logo.svg') }}" alt="" width="130" height="130">
+  {% block content %}{% endblock %}
+</main>
+{% endblock %}

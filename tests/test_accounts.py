@@ -21,6 +21,7 @@ from store import (
     UnknownInvitation,
 )
 
+START = "Añade tu primer vehículo"
 OTHER = "luis"
 OTHER_PASSWORD = "cuatro nubes de verano"
 
@@ -53,7 +54,7 @@ def test_who_has_signed_in_goes_to_the_start(signed_in, path):
 
 @pytest.mark.parametrize("name", [NAME, f" {NAME.upper()} "])
 def test_sign_in(browser, store, admin, name):
-    assert "Hola, ana" in browser.sign_in(name).text
+    assert START in browser.sign_in(name).text
     assert events(store) == [("entered", "127.0.0.1", admin)]
 
 
@@ -206,7 +207,7 @@ def test_change_the_password(app, signed_in, admin, store):
     other.sign_in()
     answer = signed_in.send("/contrasena", current=PASSWORD, password=OTHER_PASSWORD)
     assert answer.request.path == "/"
-    assert "Hola, ana" in answer.text
+    assert START in answer.text
     assert other.get("/").request.path == "/entrar"
     assert other.sign_in().status_code == 401
     assert other.sign_in(password=OTHER_PASSWORD).status_code == 200
@@ -267,7 +268,7 @@ def test_invite_and_sign_up(app, signed_in, store):
     page = signed_in.send("/invitar", page="/cuenta").text
     code = re.search(r'class="code">([^<]+)<', page)[1]
     guest = Browser(app)
-    assert "Hola, luis" in sign_up(guest, f" {code.upper().replace(' ', '-')} ").text
+    assert START in sign_up(guest, f" {code.upper().replace(' ', '-')} ").text
     assert [event for event, *_ in events(store)] == ["entered", "invited", "registered"]
     assert "Crear una invitación" not in guest.get("/cuenta").text
     assert guest.send("/invitar", page="/cuenta").status_code == 403
@@ -339,8 +340,8 @@ def test_the_database_has_no_secrets(store, admin):
     assert not [secret for secret in secrets if secret in content]
 
 
-def test_the_privacy_page_names_all_that_is_stored(store):
+def test_the_privacy_page_names_all_that_is_stored(app, store):
     """If this fails, update privacy.html and then this list."""
     with closing(sqlite3.connect(store.path)) as db:
         tables = {name for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-    assert tables == {"users", "sessions", "invitations", "accesses"}
+    assert tables == {"users", "sessions", "invitations", "accesses", "vehicles", "expenses"}

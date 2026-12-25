@@ -1,0 +1,12 @@
+{% extends "sheet.html" %}
+{% block title %}¿Qué quieres apuntar?{% endblock %}
+{% block back %}{{ url_for("pages.choose_vehicle") }}{% endblock %}
+{% block close %}<a class="tool" href="{{ url_for('pages.home') }}" aria-label="Cerrar">{{ icon("close") }}</a>{% endblock %}
+{% block content %}
+<div class="vehicle small">{{ icon(vehicle.icon, vehicle.color) }}<b>{{ vehicle.name }}</b></div>
+<div class="tiles">
+  {% for key, (name, _) in KINDS.items() %}
+  <a class="card" href="{{ url_for('pages.new_expense', vehicle_id=vehicle.id, kind=key) }}"><b>{{ name }}</b></a>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -102,3 +102,14 @@ def test_the_app_does_not_start_without_its_settings(monkeypatch, tmp_path, miss
     monkeypatch.delenv(missing)
     with pytest.raises(KeyError, match=missing):
         web.main()
+
+
+def test_the_worker_changes_with_the_files(client):
+    link = re.search(r'data-worker="(/sw\.js\?v=\w{12})"', client.get("/entrar").text)[1]
+    assert client.get(link).mimetype == "text/javascript"
+
+
+def test_the_files_without_coverage_exist(client):
+    files = re.search(r"FILES = \[(.+)\]", client.get("/sw.js").text)[1].replace("OFFLINE_PAGE", '"/sin-cobertura"')
+    for path in json.loads(f"[{files}]"):
+        assert client.get(path).status_code == 200

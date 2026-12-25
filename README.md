@@ -2,7 +2,7 @@
 
 Una app web para el móvil con los gastos de tus vehículos: repostajes, mantenimiento, seguro e ITV. Es la segunda versión de un proyecto de fin de curso de 2015.
 
-Por ahora se puede entrar, crear una cuenta con invitación y cambiar la contraseña. Los vehículos y los gastos llegarán después.
+Por ahora se pueden guardar los vehículos con su ficha, apuntar gastos a mano y ver estadísticas. Para entrar hace falta una cuenta, que se crea con invitación. Leer los tickets con la cámara y apuntar sin cobertura llegarán después.
 
 ## Desarrollo
 
@@ -32,7 +32,9 @@ Los datos están en el volumen `data`.
 
 ## Publicar una versión
 
-Cambia `VERSION` en `web.py` y la etiqueta en `compose.yaml`; una prueba comprueba que coinciden. Con esa versión en lugar de `X.Y` y tu registro en lugar de `REGISTRO`:
+Cambia `VERSION` en `web.py` y la etiqueta en `compose.yaml`; una prueba comprueba que coinciden. Al fusionar en `main`, GitHub publica la imagen si esa versión no existe todavía, y escribe su digest en el resumen de la ejecución. Necesita dos secretos en el repositorio: `FORGEJO_TOKEN`, con permiso para escribir paquetes, y `FORGEJO_REGISTRY`, el servidor y el usuario, como `servidor/usuario`.
+
+Para publicarla a mano, con la versión en lugar de `X.Y` y tu registro en lugar de `REGISTRO`:
 
 ```sh
 docker build --platform linux/amd64 -t REGISTRO/llenoporfavor:X.Y .

@@ -30,14 +30,13 @@ def wait_until_open(port):
     pytest.fail("The app has not started")
 
 
-@pytest.fixture(scope="module")
-def settings(tmp_path_factory):
+@pytest.fixture
+def settings(tmp_path):
     """Settings of an app with its own database."""
-    database = tmp_path_factory.mktemp("data") / "lleno.db"
-    return {**os.environ, "LLENO_DB": str(database), "LLENO_KEY": "only for the tests"}
+    return {**os.environ, "LLENO_DB": str(tmp_path / "lleno.db"), "LLENO_KEY": "only for the tests"}
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def address(settings):
     """Start the app in a free port."""
     with socket.socket() as probe:
@@ -70,7 +69,8 @@ def new_phone(browser, address):
         contexts.append(browser.new_context(base_url=address, viewport={"width": 320, "height": 640}))
         page = contexts[-1].new_page()
         page.on("console", lambda message: problems.append(message.text) if message.type == "error" else None)
-        page.on("requestfailed", lambda request: problems.append(request.url))
+        # Leaving a page stops what it was still loading, which is not a problem.
+        page.on("requestfailed", lambda request: "ABORTED" in request.failure or problems.append(request.url))
         return page
 
     yield create
@@ -128,6 +128,92 @@ def test_from_the_first_password_to_inviting_someone(new_phone, temporary_passwo
     expect(guest.get_by_role("heading", name="Entrar")).to_be_visible()
     sign_in(guest, "luis", "cuatro nubes de verano")
     expect(guest.get_by_role("heading", name="Hola, luis")).to_be_visible()
+
+
+@pytest.fixture
+def phone(new_phone, temporary_password):
+    """Phone where Ana has signed in, with a vehicle."""
+    page = new_phone()
+    sign_in(page, "ana", temporary_password)
+    page.get_by_label("Contraseña actual").fill(temporary_password)
+    page.get_by_label("Contraseña nueva").fill("caballo lento sin prisa")
+    page.get_by_role("button", name="Cambiar contraseña").click()
+    expect(page.get_by_role("heading", name="Lleno, por favor")).to_be_visible()
+    page.goto("/vehiculos/nuevo")
+    page.get_by_label("Nombre").fill("Passat")
+    page.get_by_role("radio", name="Berlina").check()
+    page.get_by_role("button", name="Guardar vehículo").click()
+    expect(page.get_by_role("heading", name="Passat")).to_be_visible()
+    return page
+
+
+def test_add_an_expense_and_find_it(phone):
+    phone.goto("/")
+    phone.get_by_role("link", name="Apuntar un gasto").click()
+    phone.get_by_role("link", name="Passat").first.click()
+    phone.get_by_role("link", name="Repostaje").click()
+    phone.get_by_label("Importe en €").fill("74,74")
+    phone.get_by_label("Litros").fill("52,30")
+    phone.get_by_label("€ por litro").fill("1,429")
+    phone.get_by_label("Kilómetros").fill("213.716")
+    phone.get_by_role("button", name="Guardar gasto").click()
+    expect(phone.get_by_role("status")).to_contain_text("Gasto guardado.")
+    expect(phone.get_by_role("link", name="Repostaje")).to_contain_text("213.716 km")
+
+
+def test_nothing_is_wider_than_the_phone(phone):
+    for path in ("/", "/gastos", "/estadisticas", "/vehiculos", "/vehiculos/nuevo", "/cuenta"):
+        phone.goto(path)
+        assert phone.evaluate("document.documentElement.scrollWidth") == 320, path
+
+
+def swipe(page, start, end):
+    """Move a finger sideways."""
+    page.evaluate(
+        """([start, end]) => {
+            const target = document.querySelector("main");
+            const at = (x) => [new Touch({identifier: 1, target, clientX: x, clientY: 300})];
+            const options = {bubbles: true};
+            target.dispatchEvent(new TouchEvent("touchstart", {...options, touches: at(start)}));
+            target.dispatchEvent(new TouchEvent("touchend", {...options, changedTouches: at(end)}));
+        }""",
+        [start, end],
+    )
+
+
+def test_swipe_between_sections_and_back(phone):
+    phone.goto("/")
+    swipe(phone, 50, 250)
+    swipe(phone, 250, 200)
+    expect(phone).to_have_url(re.compile("/$"))
+    swipe(phone, 250, 50)
+    expect(phone).to_have_url(re.compile("/gastos$"))
+    swipe(phone, 50, 250)
+    expect(phone).to_have_url(re.compile("/$"))
+    phone.goto("/vehiculos/nuevo")
+    swipe(phone, 50, 250)
+    expect(phone).to_have_url(re.compile("/vehiculos$"))
+
+
+def test_a_swipe_does_not_lose_what_was_written(phone):
+    phone.goto("/vehiculos/nuevo")
+    phone.get_by_label("Nombre").fill("Moto")
+    swipe(phone, 50, 250)
+    phone.wait_for_timeout(300)
+    expect(phone).to_have_url(re.compile("/vehiculos/nuevo$"))
+
+
+def test_without_coverage_the_app_explains_it(browser, address):
+    context = browser.new_context(base_url=address)
+    page = context.new_page()
+    page.goto("/entrar")
+    page.evaluate("navigator.serviceWorker.ready.then(() => null)")
+    page.reload()
+    context.set_offline(True)
+    page.goto("/")
+    expect(page.get_by_role("heading", name="No hay cobertura")).to_be_visible()
+    assert page.evaluate("document.querySelector('img').naturalWidth") > 0
+    context.close()
 
 
 def test_the_server_does_not_wait_for_a_huge_file(address):

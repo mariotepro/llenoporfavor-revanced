@@ -13,6 +13,9 @@ from werkzeug.exceptions import HTTPException, InternalServerError, NotFound, Re
 from werkzeug.wrappers import Response
 
 from accounts import accounts
+from garage import Garage
+from icons import icon
+from pages import pages
 from store import SESSION_LASTS, Store
 
 # A test checks that compose.yaml installs this same version.
@@ -27,7 +30,8 @@ MAX_BODY_BYTES = 64 * 1024
 MAX_SERVER_BODY_BYTES = 512 * 1024
 # Browsers only load what comes from the app itself.
 SECURITY_HEADERS = {
-    "Content-Security-Policy": "default-src 'none'; style-src 'self'; img-src 'self'; manifest-src 'self'; "
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; "
+    "connect-src 'self'; img-src 'self'; manifest-src 'self'; "
     "form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
     "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
     "X-Content-Type-Options": "nosniff",
@@ -68,6 +72,7 @@ def create_app(store: Store, secret_key: str) -> Flask:
     app = Flask(__name__)
     app.config.update(
         STORE=store,
+        GARAGE=Garage(store),
         SECRET_KEY=secret_key,
         MAX_CONTENT_LENGTH=MAX_BODY_BYTES,
         # The prefix makes browsers reject the cookies that other websites of the same domain could set.
@@ -81,19 +86,29 @@ def create_app(store: Store, secret_key: str) -> Flask:
     # First, so that a form from another website does not even reach the accounts.
     CSRFProtect(app)
     app.register_blueprint(accounts)
+    app.register_blueprint(pages)
+    app.add_template_global(icon)
     versions = {path.name: fingerprint(path.name) for path in STATIC_FOLDER.iterdir()}
+    # When any file changes, the browsers install the worker again and it keeps the new ones.
+    files_version = hashlib.sha256("".join(sorted(versions.values())).encode()).hexdigest()[:12]
+    app.add_template_global(files_version, "files_version")
 
     @app.template_global()
     def static_url(filename: str) -> str:
         return url_for("static", filename=filename, v=versions[filename])
 
-    @app.get("/")
-    def home() -> str:
-        return render_template("home.html")
-
     @app.get("/manifest.json")
     def manifest() -> Response:
         return app.response_class(render_template("manifest.json"), mimetype="application/manifest+json")
+
+    @app.get("/sw.js")
+    def worker() -> Response:
+        # It has to be outside the static folder to watch over the whole app.
+        return app.send_static_file("sw.js")
+
+    @app.get("/sin-cobertura")
+    def offline() -> str:
+        return render_template("offline.html")
 
     app.register_error_handler(HTTPException, show_error)
     app.after_request(protect)

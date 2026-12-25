@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "plain.html" %}
 {% block title %}Qué guarda la app{% endblock %}
 {% block content %}
 <h1>Qué guarda la app</h1>
@@ -6,8 +6,9 @@
   <li><strong>Tu cuenta:</strong> tu nombre de usuario, cuándo la creaste y si eres administrador.</li>
   <li><strong>Tu contraseña:</strong> guardamos un código que sirve para comprobarla, pero no la contraseña.</li>
   <li><strong>Tus dispositivos:</strong> cuándo entraste en cada uno y cuándo lo usaste por última vez. Si pasas {{ session_days }} días sin usar la app, tendrás que volver a entrar.</li>
+  <li><strong>Tus vehículos y tus gastos:</strong> los datos que escribes, hasta que los borras. El administrador no puede verlos desde la app, pero quien controla el servidor sí puede abrir los archivos.</li>
   <li><strong>Los accesos:</strong> durante {{ access_days }} días, cuándo y desde qué dirección de internet se entra, se falla al entrar, se crea una cuenta, se invita a alguien o se cambia una contraseña.</li>
 </ul>
-<p>En tu navegador solo dejamos una cookie, que hace falta para que sigas dentro. No usamos publicidad ni medimos lo que haces.</p>
-<p><a href="{{ url_for('home') }}">Volver al inicio</a></p>
+<p>En tu móvil solo dejamos una cookie, para que sigas dentro, y la página que ves cuando no hay cobertura. No usamos publicidad ni medimos lo que haces.</p>
+<p><a href="{{ url_for('pages.home') }}">Volver al inicio</a></p>
 {% endblock %}

@@ -155,7 +155,8 @@ class Store:
         token, now = secrets.token_urlsafe(32), self.now()
         with self.connect() as db:
             db.execute(
-                "DELETE FROM sessions WHERE seen_at <= ? OR created_at <= ?", (now - SESSION_UNUSED, now - SESSION_LASTS)
+                "DELETE FROM sessions WHERE seen_at <= ? OR created_at <= ?",
+                (now - SESSION_UNUSED, now - SESSION_LASTS),
             )
             db.execute("INSERT INTO sessions VALUES (?, ?, ?, ?)", (digest(token), user_id, now, now))
         return token

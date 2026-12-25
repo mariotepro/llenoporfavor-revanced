@@ -30,3 +30,28 @@ jobs:
         uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+  publish:
+    name: Publish the image
+    needs: build
+    # The secrets never reach the pull requests.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build and push a new version
+        env:
+          REGISTRY: ${{ secrets.FORGEJO_REGISTRY }}
+          TOKEN: ${{ secrets.FORGEJO_TOKEN }}
+        run: |
+          version=$(sed -n 's/^VERSION = "\(.*\)"$/\1/p' web.py)
+          image="${REGISTRY:?}/llenoporfavor:${version:?}"
+          printf %s "${TOKEN:?}" | docker login "${REGISTRY%%/*}" --username "${REGISTRY#*/}" --password-stdin
+          # A published version never changes.
+          if docker manifest inspect "$image" > /dev/null; then
+            echo "Version $version is already published" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          docker build --platform linux/amd64 --tag "$image" .
+          docker push "$image"
+          digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$image")
+          echo "Version $version: ${digest#*@}" >> "$GITHUB_STEP_SUMMARY"
