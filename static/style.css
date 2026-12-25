@@ -203,6 +203,49 @@ small,
 }
 
 .pair .big,
+.entry .detail {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* The white and the blue are those of a real plate. */
+.plate {
+  display: inline-flex;
+  overflow: hidden;
+  max-width: 100%;
+  margin: 0.35rem 0;
+  border: 2px solid #111;
+  border-radius: 0.3rem;
+  outline: 1px solid #fff;
+  background: #fff;
+  color: #111;
+  font: 700 1.15rem/1 "Arial Narrow", "Roboto Condensed", Arial, sans-serif;
+}
+
+.plate .band {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.15rem;
+  padding: 0.15rem 0;
+  background: #039;
+  color: #fff;
+  font-size: 0.7rem;
+}
+
+.plate .band svg {
+  width: 0.8rem;
+  fill: #fc0;
+}
+
+.plate .number {
+  padding: 0.35rem 0.5rem;
+  letter-spacing: 0.06em;
+  overflow-wrap: anywhere;
+}
+
 .vehicle .big {
   font-size: clamp(1.4rem, 9vw, 2.4rem);
 }

@@ -2,7 +2,7 @@
 
 Una app web para el móvil con los gastos de tus vehículos: repostajes, mantenimiento, seguro e ITV. Es la segunda versión de un proyecto de fin de curso de 2015.
 
-Se pueden guardar los vehículos con su ficha, apuntar gastos con fotos o a mano y ver estadísticas. Claude lee las fotos, y nada se guarda hasta que lo confirmas. La app entera funciona sin cobertura: el móvil guarda una copia, y lo que cambias se envía solo cuando vuelve la conexión. Leer las fotos sí necesita conexión. Para entrar hace falta una cuenta, que se crea con invitación.
+Se pueden guardar los vehículos con su ficha, apuntar gastos con fotos o a mano buscarlos y ver estadísticas. Claude lee las fotos y resume qué se ha cambiado en las facturas de taller, y nada se guarda hasta que lo confirmas. La app entera funciona sin cobertura: el móvil guarda una copia, y lo que cambias se envía solo cuando vuelve la conexión. Leer las fotos sí necesita conexión. Para entrar hace falta una cuenta, que se crea con invitación.
 
 ## Desarrollo
 

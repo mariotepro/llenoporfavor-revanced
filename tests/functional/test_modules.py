@@ -407,3 +407,21 @@ def test_a_deleted_vehicle_takes_its_expenses(phone):
 def test_only_some_changes_go_at_a_time(phone):
     many = [["change", {**NEW_TOLL, "code": f"{i}"}] for i in range(25)]
     assert len(phone(SERVER, *many, ["toSend"])["done"][-1]) == 20
+
+
+@pytest.mark.parametrize(
+    ("text", "drawn", "has_band"),
+    [
+        ("0000BBB", "0000 BBB", True),
+        ("0000-BBB", "0000 BBB", True),
+        ("X-0000-XX", "X-0000-XX", False),
+        ("0000 AAA", "0000 AAA", False),
+    ],
+)
+def test_only_the_plates_with_a_known_shape_have_the_blue_band(page, text, drawn, has_band):
+    script = f"""async (values) => {{
+        const plate = await ({CALL})(values);
+        return [plate.querySelector(".number").textContent, Boolean(plate.querySelector(".band"))];
+    }}"""
+    # A plate is an element, which cannot leave the page.
+    assert page.evaluate(script, ["parts", "plate", [text]]) == [drawn, has_band]

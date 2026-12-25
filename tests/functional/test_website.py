@@ -347,6 +347,47 @@ def test_the_date_of_an_invoice_is_asked_when_it_is_not_read(phone, photo, claud
     expect(phone.get_by_label("Fecha")).to_have_value("")
 
 
+INVOICE = {
+    "kind": "mantenimiento",
+    "work": "Revisión",
+    "units": "",
+    "price": "",
+    "note": "Aceite 5W30, 5 litros\nBujías\nDeducido: pastillas de freno delanteras",
+}
+
+
+def test_the_summary_of_an_invoice_is_found_without_coverage(traveler, photo, claude):
+    claude.said.update(INVOICE)
+    open_photos(traveler)
+    traveler.get_by_label("Hacer o elegir fotos").set_input_files(photo)
+    traveler.get_by_role("button", name="Leer las fotos").click()
+    expect(traveler.locator(".summary")).to_contain_text("Deducido: pastillas de freno delanteras")
+    traveler.get_by_role("button", name="Guardar gasto").click()
+    expect(traveler.get_by_role("status")).to_contain_text("Gasto guardado.")
+    set_offline(traveler, True)
+    entry = traveler.get_by_role("link", name="Revisión")
+    traveler.get_by_label("Buscar gastos").fill("FRENO bujias")
+    expect(entry).to_contain_text("Bujías")
+    traveler.get_by_label("Buscar gastos").fill("embrague")
+    expect(traveler.get_by_text("No hay gastos que coincidan.")).to_be_visible()
+    traveler.get_by_label("Buscar gastos").fill("")
+    traveler.get_by_role("link", name="Vehículos").click()
+    traveler.locator("a.vehicle").first.click()
+    traveler.get_by_label("Buscar en el historial").fill("pastillas")
+    expect(entry).to_contain_text("Deducido: pastillas de freno delanteras")
+    traveler.get_by_label("Buscar en el historial").fill("embrague")
+    expect(traveler.get_by_text("No hay mantenimientos que coincidan.")).to_be_visible()
+
+
+def test_a_deduced_summary_is_checked_before_saving(phone, photo, claude):
+    claude.said.update(INVOICE, doubtful=["note"])
+    open_photos(phone)
+    phone.get_by_label("Hacer o elegir fotos").set_input_files(photo)
+    phone.get_by_role("button", name="Leer las fotos").click()
+    expect(phone.get_by_role("heading", name="Revisa esto")).to_be_visible()
+    expect(phone.get_by_label("Nota")).to_have_value(INVOICE["note"])
+
+
 def test_changing_the_kind_keeps_a_tank_that_was_not_filled(phone, photo):
     open_photos(phone)
     phone.get_by_label("Hacer o elegir fotos").set_input_files(photo)

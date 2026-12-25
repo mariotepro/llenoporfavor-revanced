@@ -2,7 +2,7 @@
 
 import { nameOf } from "./catalog.js";
 import { h, icon, spoken, svg } from "./dom.js";
-import { CHART_DOTS, daysLeft, euros, show, showDay } from "./figures.js";
+import { CHART_DOTS, daysLeft, euros, excerpt, show, showDay } from "./figures.js";
 
 export const SOON_DAYS = 30;
 const DUES = { insurance_due: "Seguro", inspection_due: "ITV" };
@@ -18,7 +18,7 @@ export function big(text) {
   return h(["strong", "big", ...size].join("."), {}, text);
 }
 
-function entry({ href, art, title, under, value, below, isUrgent }) {
+function entry({ href, art, title, under, detail, value, below, isUrgent }) {
   return h(
     "li",
     {},
@@ -26,7 +26,7 @@ function entry({ href, art, title, under, value, below, isUrgent }) {
       "a.entry",
       { href },
       icon(art.icon, art.color),
-      h("span.what", {}, h("span", {}, title), h("small", {}, under)),
+      h("span.what", {}, h("span", {}, title), h("small", {}, under), detail && h("small.detail", {}, detail)),
       h(isUrgent ? "span.value.urgent" : "span.value", {}, h("b", {}, value), below && h("small", {}, below)),
     ),
   );
@@ -34,7 +34,8 @@ function entry({ href, art, title, under, value, below, isUrgent }) {
 
 export const titleOf = (expense) => expense.work || nameOf(expense.kind);
 
-export function expenseList(expenses, vehicles) {
+// While searching, each expense also shows the line of its note that has been found.
+export function expenseList(expenses, vehicles, wanted = "") {
   const owners = new Map(vehicles.map((v) => [v.code, v]));
   const rows = expenses.map((e) =>
     entry({
@@ -42,6 +43,7 @@ export function expenseList(expenses, vehicles) {
       art: owners.get(e.vehicle),
       title: titleOf(e),
       under: `${showDay(e.day)} · ${owners.get(e.vehicle).name}`,
+      detail: excerpt(e.note, wanted),
       value: e.cents ? euros(e.cents) : "Sin coste",
       below: e.km && `${show(e.km)} km`,
     }),
@@ -144,6 +146,30 @@ export function deletion(title, warning, onConfirm) {
     h("p", {}, `${warning} No se puede deshacer.`),
     h("button.danger", { type: "button", click: onConfirm }, "Sí, borrar"),
   );
+}
+
+// A field that calls back with what is written in it.
+export function searchBox(label, hint, value, search) {
+  const input = ({ target }) => search(target.value);
+  return h("input", { type: "search", value, placeholder: hint, "aria-label": label, input });
+}
+
+const PLATE = /^(\d{4})[\s-]*([B-DF-HJ-NP-TV-Z]{3})$/;
+const STARS = 12;
+
+function stars() {
+  const turn = (i) => (i * 2 * Math.PI) / STARS;
+  const dots = Array.from({ length: STARS }, (_, i) =>
+    svg("circle", { cx: 10 + 7.5 * Math.sin(turn(i)), cy: 10 - 7.5 * Math.cos(turn(i)), r: 1.3 }),
+  );
+  return svg("svg", { viewBox: "0 0 20 20" }, dots);
+}
+
+// Draws a number plate. Only the Spanish ones since 2000 have a known shape, so the others go without the blue band.
+export function plate(text) {
+  const [, digits, letters] = PLATE.exec(text) ?? [];
+  const band = digits && h("span.band", { "aria-hidden": "true" }, stars(), "E");
+  return h("span.plate", {}, band, h("span.number", {}, digits ? `${digits} ${letters}` : text));
 }
 
 export const vehicleLine = (vehicle) =>

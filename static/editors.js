@@ -210,7 +210,7 @@ function expenseField(name, fields, kind, vehicle) {
     case "place":
       return label("Sitio", { maxlength: limits.short });
     default:
-      return h("label", {}, "Nota", h("textarea", { name, rows: 2, maxlength: limits.long }, value));
+      return h("label", {}, "Nota", h("textarea", { name, rows: isUpkeep ? 5 : 2, maxlength: limits.long }, value));
   }
 }
 
@@ -224,6 +224,7 @@ function summaryOf(fields, kind, rest) {
     has("amount") && big(`${fields.amount}\u00a0€`),
     has("units") && has("price") && h("p", {}, `${fields.units} litros a ${fields.price}\u00a0€`),
     has("work") && h("p", {}, fields.work),
+    has("note") && h("p.note", {}, fields.note),
     has("km") && h("p", {}, `${fields.km} km`),
     has("day") && h("p", {}, `${showDay(fields.day)}${place}`),
     has("due") && h("p", {}, `Vence el ${showDay(fields.due)}`),

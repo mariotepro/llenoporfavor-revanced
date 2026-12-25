@@ -6,7 +6,7 @@
   <li><strong>Tu cuenta:</strong> tu nombre de usuario, cuándo la creaste y si eres administrador.</li>
   <li><strong>Tu contraseña:</strong> guardamos un código que sirve para comprobarla, pero no la contraseña.</li>
   <li><strong>Tus dispositivos:</strong> cuándo entraste en cada uno y cuándo lo usaste por última vez. Si pasas {{ session_days }} días sin usar la app, tendrás que volver a entrar.</li>
-  <li><strong>Tus vehículos y tus gastos:</strong> los datos que escribes, hasta que los borras. El administrador no puede verlos desde la app, pero quien controla el servidor sí puede abrir los archivos.</li>
+  <li><strong>Tus vehículos y tus gastos:</strong> los datos que escribes o confirmas, hasta que los borras. El administrador no puede verlos desde la app, pero quien controla el servidor sí puede abrir los archivos.</li>
   {% if can_read %}
   <li><strong>Tus fotos:</strong> la app las envía a Anthropic, la empresa de Claude, para leerlas, y no las guarda en su servidor. Antes quita el lugar donde se hicieron. Con ellas van la fecha, el combustible del vehículo y sus últimos kilómetros. Anthropic dice que borra lo que recibe en 30 días como mucho, salvo que la ley o sus normas de uso le hagan guardarlo más tiempo. Si no quieres enviar nada, apunta los gastos a mano.</li>
   {% endif %}

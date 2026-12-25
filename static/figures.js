@@ -145,3 +145,18 @@ export function per100Km(trips) {
   // Hundredths of a liter for each kilometer are liters for each 100 kilometers.
   return show(Math.round((used * 10) / km), 1);
 }
+
+const plain = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const wordsOf = (text) => plain(text).split(/\s+/).filter(Boolean);
+
+// Whether a text has every word that is searched, with or without accents.
+export function matches(text, wanted) {
+  const inside = plain(text);
+  return wordsOf(wanted).every((word) => inside.includes(word));
+}
+
+// Returns the first line of a note with a word that is searched.
+export function excerpt(note, wanted) {
+  const words = wordsOf(wanted);
+  return note.split("\n").find((line) => words.some((word) => plain(line).includes(word))) ?? "";
+}

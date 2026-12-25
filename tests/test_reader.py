@@ -71,8 +71,10 @@ def test_what_is_not_in_the_photo_is_empty(read, claude):
 
 
 def test_long_texts_are_cut(read, claude):
-    claude.said["note"] = "x" * 500
-    assert read(PHOTO).json["values"]["note"] == "x" * records.LIMITS["short"]
+    claude.said.update(note="x" * 2500, place="x" * 500)
+    values = read(PHOTO).json["values"]
+    assert values["note"] == "x" * records.LIMITS["long"]
+    assert values["place"] == "x" * records.LIMITS["short"]
 
 
 @pytest.mark.parametrize("said", ["not json", "[]", '{"kind": "avión"}', '{"kind": ["repostaje"]}'])

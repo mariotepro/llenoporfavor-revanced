@@ -9,6 +9,7 @@ import {
   consumption,
   daysLeft,
   euros,
+  matches,
   per100Km,
   show,
   showDay,
@@ -25,6 +26,8 @@ import {
   duesOf,
   expenseList,
   link,
+  plate,
+  searchBox,
   SOON_DAYS,
   titleOf,
   vehicleFilter,
@@ -124,22 +127,24 @@ function address(path, codes, others = {}) {
   return query ? `${path}?${query}` : path;
 }
 
-function byMonth(expenses, vehicles) {
+function byMonth(expenses, vehicles, text) {
   const months = [...new Set(expenses.map((e) => e.day.slice(0, 7)))];
   return months.map((month) => {
     const some = expenses.filter((e) => e.day.startsWith(month));
     const title = h("h2.ends", {}, h("span", {}, showMonth(month)), h("span", {}, euros(total(some))));
-    return h("section", {}, title, expenseList(some, vehicles));
+    return h("section", {}, title, expenseList(some, vehicles, text));
   });
 }
 
-function found(expenses, vehicles, isFiltered) {
+function found(expenses, vehicles, text, isFiltered) {
   if (!expenses.length) {
     return [h("p", {}, isFiltered ? "No hay gastos que coincidan. Prueba con otra palabra u otro vehículo." : NO_EXPENSES)];
   }
   const count = `${expenses.length} ${expenses.length === 1 ? "gasto" : "gastos"}`;
-  return [h("p.ends.quiet", {}, h("span", {}, count), h("b", {}, euros(total(expenses)))), ...byMonth(expenses, vehicles)];
+  return [h("p.ends.quiet", {}, h("span", {}, count), h("b", {}, euros(total(expenses)))), ...byMonth(expenses, vehicles, text)];
 }
+
+const textOf = (e) => [nameOf(e.kind), e.work, e.place, e.note].join("\n");
 
 // What was searched stays while the vehicles are switched on and off.
 let wanted = "";
@@ -147,24 +152,22 @@ let wanted = "";
 export function expenses({ vehicles, expenses: all, query }) {
   const on = switchedOn(vehicles, query);
   const names = new Map(vehicles.map((v) => [v.code, v.name]));
-  const words = (e) => [nameOf(e.kind), e.work, e.place, e.note, names.get(e.vehicle)].join("\n").toLowerCase();
   const results = h("div.results");
   const search = () => {
-    const text = wanted.trim().toLowerCase();
-    const some = all.filter((e) => on.has(e.vehicle) && words(e).includes(text));
-    results.replaceChildren(...found(some, vehicles, text || on.size < vehicles.length));
+    const text = wanted.trim();
+    const some = all.filter((e) => on.has(e.vehicle) && matches(`${textOf(e)}\n${names.get(e.vehicle)}`, text));
+    results.replaceChildren(...found(some, vehicles, text, text || on.size < vehicles.length));
   };
-  const type = ({ target }) => {
-    wanted = target.value;
+  const type = (text) => {
+    wanted = text;
     search();
   };
   search();
-  const hint = "Buscar por sitio, nota o tipo";
   return {
     title: "Gastos",
     section: "/gastos",
     body: [
-      h("input", { type: "search", value: wanted, placeholder: hint, "aria-label": "Buscar gastos", input: type }),
+      searchBox("Buscar gastos", "Pieza, sitio o tipo de gasto", wanted, type),
       vehicleFilter(vehicles, on, (codes) => address("/gastos", codes)),
       results,
     ],
@@ -254,7 +257,7 @@ function vehicleCard(v) {
       "span",
       {},
       h("b", {}, v.name),
-      v.plate && h("small", {}, v.plate),
+      v.plate && plate(v.plate),
       v.last_km > 0 && h("small", {}, `${show(v.last_km)} km`),
       due && h(urgent(due.left), {}, `${due.name}: ${when(due.left)}`),
     ),
@@ -276,6 +279,18 @@ function dueCard(name, day, ...details) {
   const left = day && daysLeft(day);
   const text = day ? h("p", {}, showDay(day), h("br"), h(urgent(left), {}, when(left))) : h("small", {}, "Sin fecha");
   return card(h("h2", {}, name), text, details.filter(Boolean).map((detail) => h("small", {}, detail)));
+}
+
+function searchableHistory(history, vehicles) {
+  const results = h("div.results");
+  const search = (text) => {
+    const some = history.filter((e) => matches(textOf(e), text));
+    results.replaceChildren(
+      some.length ? expenseList(some, vehicles, text) : quiet("No hay mantenimientos que coincidan. Prueba con otra palabra."),
+    );
+  };
+  search("");
+  return [searchBox("Buscar en el historial", "Pieza, trabajo o sitio", "", search), results];
 }
 
 const quiet = (text) => h("p.quiet", {}, text);
@@ -300,7 +315,8 @@ export function vehicle({ vehicles: mine, expenses: all, params: [code] }) {
           "span",
           {},
           v.last_km > 0 && big(show(v.last_km)),
-          h("small", {}, [v.last_km > 0 && "km", v.plate, v.fuel].filter(Boolean).join(" · ")),
+          h("small", {}, [v.last_km > 0 && "km", v.fuel].filter(Boolean).join(" · ")),
+          v.plate && plate(v.plate),
         ),
       ),
       h(
@@ -312,7 +328,7 @@ export function vehicle({ vehicles: mine, expenses: all, params: [code] }) {
       h("a.button", { href: `/apuntar/${code}` }, "Apuntar gasto"),
       h("h2", {}, "Historial"),
       history.length
-        ? expenseList(history, mine)
+        ? searchableHistory(history, mine)
         : quiet("Aquí verás los mantenimientos que apuntes, con sus kilómetros."),
       h("h2", {}, "Ficha"),
       parts.length ? h("dl.card", {}, parts) : quiet("Guarda aquí el aceite, las bombillas o la referencia de un repuesto."),
