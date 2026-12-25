@@ -15,8 +15,8 @@ from werkzeug.wrappers import Response
 
 from accounts import accounts
 from garage import Garage
-from icons import icon
-from pages import REVIEW_PAGE, pages
+from icons import ART, symbol
+from pages import READ_PAGE, SYNC_PAGE, pages
 from reader import Reader
 from store import SESSION_LASTS, Store
 
@@ -25,9 +25,10 @@ VERSION = "0.3"
 PORT = 8000
 THREADS = 8
 STATIC_FOLDER = Path(__file__).parent / "static"
-# Without a limit, anyone could fill the memory. Only the page that reads the photos accepts more.
+# Without a limit, anyone could fill the memory. Only the photos and the changes of a phone need more.
 MAX_BODY_BYTES = 64 * 1024
 MAX_PHOTOS_BYTES = 3 * 1024 * 1024
+MAX_BYTES = {READ_PAGE: MAX_PHOTOS_BYTES, SYNC_PAGE: 1024 * 1024}
 # The server reads the whole body before the app can explain that it is too big. From this size on it hangs up instead.
 MAX_SERVER_BODY_BYTES = MAX_PHOTOS_BYTES + MAX_BODY_BYTES
 # Browsers only load what comes from the app itself.
@@ -64,7 +65,7 @@ def show_error(error: HTTPException) -> tuple[str, int]:
 def protect(response: Response) -> Response:
     """Add the security headers, and keep the pages out of every cache."""
     response.headers.update(SECURITY_HEADERS)
-    if response.mimetype == "text/html":
+    if response.mimetype in ("text/html", "application/json"):
         response.headers["Cache-Control"] = "no-store"
     elif request.endpoint == "static" and request.args.get("v") == fingerprint(request.view_args["filename"]):
         # Asking again for the font on each page would show the numbers late. A new version has another address.
@@ -79,22 +80,22 @@ class InMemory(Request):
         return io.BytesIO()
 
 
-def allow_photos() -> None:
-    """Accept bigger forms where photos are sent."""
-    if request.endpoint == REVIEW_PAGE:
-        request.max_content_length = MAX_PHOTOS_BYTES
+def limit_body() -> None:
+    """Accept more where photos or many changes are sent."""
+    request.max_content_length = MAX_BYTES.get(request.endpoint, MAX_BODY_BYTES)
 
 
 def create_app(store: Store, secret_key: str, reader: Reader | None = None) -> Flask:
     """Create the website on top of the data. The key signs the cookies. Without a reader there are no photos."""
     app = Flask(__name__)
     app.request_class = InMemory
+    # The kinds of expense and of vehicle are shown in the order they are written.
+    app.jinja_env.policies["json.dumps_kwargs"] = {"sort_keys": False}
     app.config.update(
         STORE=store,
         GARAGE=Garage(store),
         READER=reader,
         SECRET_KEY=secret_key,
-        MAX_CONTENT_LENGTH=MAX_BODY_BYTES,
         # The prefix makes browsers reject the cookies that other websites of the same domain could set.
         SESSION_COOKIE_NAME="__Host-lleno",
         SESSION_COOKIE_SECURE=True,
@@ -104,17 +105,17 @@ def create_app(store: Store, secret_key: str, reader: Reader | None = None) -> F
         WTF_CSRF_TIME_LIMIT=None,
     )
     # Before anything reads the form.
-    app.before_request(allow_photos)
+    app.before_request(limit_body)
     # First, so that a form from another website does not even reach the accounts.
     CSRFProtect(app)
     app.register_blueprint(accounts)
     app.register_blueprint(pages)
-    app.add_template_global(icon)
+    app.add_template_global([symbol(name) for name in ART], "symbols")
     versions = {path.name: fingerprint(path.name) for path in STATIC_FOLDER.iterdir()}
-    # When anything that the worker keeps may change, the browsers install it again.
+    # When anything that the phones keep may change, they download it again.
     kept = "".join([VERSION, str(reader is not None), *sorted(versions.values())])
     files_version = hashlib.sha256(kept.encode()).hexdigest()[:12]
-    app.add_template_global(files_version, "files_version")
+    app.config["FILES_VERSION"] = files_version
 
     @app.template_global()
     def static_url(filename: str) -> str:
@@ -128,10 +129,6 @@ def create_app(store: Store, secret_key: str, reader: Reader | None = None) -> F
     def worker() -> Response:
         # It has to be outside the static folder to watch over the whole app.
         return app.send_static_file("sw.js")
-
-    @app.get("/sin-cobertura")
-    def offline() -> str:
-        return render_template("offline.html")
 
     app.register_error_handler(HTTPException, show_error)
     app.after_request(protect)

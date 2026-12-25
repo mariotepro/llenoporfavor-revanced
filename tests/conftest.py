@@ -17,7 +17,33 @@ from store import Store
 NAME = "ana"
 PASSWORD = "caballo lento sin prisa"
 TODAY = date(2027, 3, 20)
-CAR = {"name": "Passat", "icon": "berlina", "color": "rojo", "fuel": "Diésel"}
+CAR = {
+    "name": "Passat",
+    "icon": "berlina",
+    "color": "rojo",
+    "plate": "",
+    "fuel": "Diésel",
+    "km": None,
+    "inspection_due": None,
+    "insurance_due": None,
+    "insurer": "",
+    "policy": "",
+    "parts": [["Aceite", "5W-30"]],
+    "notes": "",
+}
+TOLL = {
+    "vehicle": "car",
+    "kind": "peaje",
+    "day": TODAY.isoformat(),
+    "cents": 640,
+    "km": None,
+    "hundredths": None,
+    "price": None,
+    "is_full": False,
+    "work": "",
+    "place": "",
+    "note": "",
+}
 OTHER_PASSWORD = "cuatro nubes de verano"
 READ = {
     "kind": "repostaje",
@@ -98,6 +124,15 @@ class Browser:
         data = {"csrf_token": found[1] if found else "", **fields}
         return self.client.post(path, data=data, follow_redirects=True, **self.options)
 
+    def post(self, path, **options):
+        """Send something as the app does."""
+        headers = {**self.options["headers"], "X-CSRFToken": self.get("/sesion").json["token"]}
+        return self.client.post(path, **{**self.options, "headers": headers}, follow_redirects=True, **options)
+
+    def change(self, *changes, digest=None):
+        """Send changes and return the whole answer."""
+        return self.post("/sincronizar", json={"changes": changes, "digest": digest}).json
+
     def sign_in(self, name=NAME, password=PASSWORD):
         return self.send("/entrar", name=name, password=password)
 
@@ -159,6 +194,7 @@ def signed_in(browser, admin):
 
 
 def ago(days):
+    """Return a day before today, or after it."""
     return (TODAY - timedelta(days)).isoformat()
 
 
@@ -174,24 +210,16 @@ def garage(app):
     return app.config["GARAGE"]
 
 
-@pytest.fixture
-def car(signed_in, garage, admin):
-    """Id of a vehicle of the admin."""
-    answer = signed_in.send("/vehiculos/nuevo", **CAR)
-    assert "Vehículo guardado." in answer.text
-    return garage.vehicles(admin)[0]["id"]
+def changed(kind, code, value, version="one", bases=("",), **more):
+    """Change of a phone."""
+    return {"type": kind, "code": code, "value": value, "version": version, "bases": list(bases), **more}
 
 
 @pytest.fixture
-def add(signed_in, car):
-    """Add an expense to the vehicle."""
-
-    def send(kind="repostaje", **fields):
-        path = f"/apuntar/{car}/{kind}"
-        form_id = re.search(r'name="form_id" value="([^"]+)"', signed_in.get(path).text)[1]
-        return signed_in.send(path, **{"form_id": form_id, "day": ago(0), "amount": "10", **fields})
-
-    return send
+def car(signed_in):
+    """Code of a vehicle of the admin."""
+    assert signed_in.change(changed("vehicle", "car", CAR))["results"] == ["saved"]
+    return "car"
 
 
 @pytest.fixture

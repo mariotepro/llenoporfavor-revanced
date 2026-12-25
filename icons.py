@@ -1,7 +1,5 @@
 """Icons made of dots. A # has the color of the text, and an r that of the vehicle."""
 
-from functools import cache
-
 from markupsafe import Markup
 
 # Kinds of vehicle, with their names.
@@ -417,6 +415,15 @@ rr...rr.....r...r
 #.##.###.##.#
 ..##.....##..
 """,
+    "unsent": """
+...####....
+..#....#.r.
+.#......#r.
+#.......#r.
+#........r.
+#..........
+.########r.
+""",
     "back": """
 ...#.....
 ..#......
@@ -445,9 +452,8 @@ rr...rr.....r...r
 }
 
 
-@cache
-def icon(name: str, color: str = "rojo") -> Markup:
-    """Draw an icon. Whoever uses it has to say in words what it means."""
+def symbol(name: str) -> Markup:
+    """Draw an icon that the page can use many times. Its second color is the one of whoever uses it."""
     rows = ART[name].split()
     paths = {"#": "", "r": ""}
     for y, row in enumerate(rows):
@@ -455,6 +461,6 @@ def icon(name: str, color: str = "rojo") -> Markup:
             if dot in paths:
                 paths[dot] += f"M{x}.5 {y}.5h0"
     return Markup(
-        '<svg class="icon" viewBox="0 0 {} {}" aria-hidden="true" fill="none" stroke-linecap="round" '
-        'stroke-width=".86"><path stroke="currentColor" d="{}"/><path stroke="{}" d="{}"/></svg>'
-    ).format(len(rows[0]), len(rows), paths["#"], COLORS[color][1], paths["r"])
+        '<symbol id="{}" viewBox="0 0 {} {}" fill="none" stroke-linecap="round" stroke-width=".86">'
+        '<path stroke="currentColor" d="{}"/><path stroke="var(--tint)" d="{}"/></symbol>'
+    ).format(name, len(rows[0]), len(rows), paths["#"], paths["r"])

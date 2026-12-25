@@ -21,7 +21,6 @@ from store import (
     UnknownInvitation,
 )
 
-START = "Añade tu primer vehículo"
 OTHER = "luis"
 OTHER_PASSWORD = "cuatro nubes de verano"
 
@@ -54,7 +53,7 @@ def test_who_has_signed_in_goes_to_the_start(signed_in, path):
 
 @pytest.mark.parametrize("name", [NAME, f" {NAME.upper()} "])
 def test_sign_in(browser, store, admin, name):
-    assert START in browser.sign_in(name).text
+    assert browser.sign_in(name).request.path == "/"
     assert events(store) == [("entered", "127.0.0.1", admin)]
 
 
@@ -152,14 +151,14 @@ def test_the_limit_ends_after_a_while(monkeypatch):
 
 def test_sign_out_makes_the_cookie_useless(app, signed_in):
     cookie = signed_in.client.get_cookie("__Host-lleno").value
-    assert signed_in.send("/salir", page="/").request.path == "/entrar"
+    assert signed_in.post("/salir").request.path == "/entrar"
     thief = Browser(app)
     thief.client.set_cookie("__Host-lleno", cookie, secure=True)
     assert thief.get("/").request.path == "/entrar"
 
 
 def test_sign_in_again_closes_the_previous_session(signed_in, store):
-    signed_in.send("/entrar", page="/", name=NAME, password=PASSWORD)
+    signed_in.send("/entrar", page="/contrasena", name=NAME, password=PASSWORD)
     with closing(sqlite3.connect(store.path)) as db:
         assert db.execute("SELECT count(*) FROM sessions").fetchone() == (1,)
 
@@ -207,7 +206,6 @@ def test_change_the_password(app, signed_in, admin, store):
     other.sign_in()
     answer = signed_in.send("/contrasena", current=PASSWORD, password=OTHER_PASSWORD)
     assert answer.request.path == "/"
-    assert START in answer.text
     assert other.get("/").request.path == "/entrar"
     assert other.sign_in().status_code == 401
     assert other.sign_in(password=OTHER_PASSWORD).status_code == 200
@@ -265,13 +263,13 @@ def test_a_new_temporary_password_closes_the_sessions(signed_in, store, admin):
 
 
 def test_invite_and_sign_up(app, signed_in, store):
-    page = signed_in.send("/invitar", page="/").text
+    page = signed_in.post("/invitar").text
     code = re.search(r'class="code">([^<]+)<', page)[1]
     guest = Browser(app)
-    assert START in sign_up(guest, f" {code.upper().replace(' ', '-')} ").text
+    assert sign_up(guest, f" {code.upper().replace(' ', '-')} ").request.path == "/"
     assert [event for event, *_ in events(store)] == ["entered", "invited", "registered"]
-    assert "Crear una invitación" not in guest.get("/").text
-    assert guest.send("/invitar", page="/").status_code == 403
+    assert guest.get("/sesion").json["user"]["is_admin"] is False
+    assert guest.post("/invitar").status_code == 403
     assert accounts.NOT_INVITED in sign_up(Browser(app), code, name="eva").text
 
 

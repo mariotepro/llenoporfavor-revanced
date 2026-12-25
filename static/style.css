@@ -166,6 +166,11 @@ h2 {
   font-size: 1.05rem;
 }
 
+h3 {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
 a {
   color: inherit;
 }
@@ -243,6 +248,7 @@ dd {
 .top {
   display: flex;
   align-items: center;
+  min-height: 3rem;
   gap: 0.75rem;
 }
 
@@ -278,6 +284,20 @@ dd {
 section {
   display: grid;
   gap: 0.5rem;
+}
+
+.results {
+  display: grid;
+  gap: 1rem;
+}
+
+.section .tool,
+header button.tool {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
 }
 
 .card,
@@ -726,6 +746,10 @@ details[open] summary {
   margin-bottom: 1rem;
 }
 
+details > button {
+  margin-top: 1rem;
+}
+
 .problem,
 .notice {
   padding: 0.8rem 1rem;
@@ -768,10 +792,6 @@ summary:focus-visible,
   outline-offset: 2px;
 }
 
-@view-transition {
-  navigation: auto;
-}
-
 ::view-transition-group(root),
 ::view-transition-old(root),
 ::view-transition-new(root) {
@@ -779,8 +799,10 @@ summary:focus-visible,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  @view-transition {
-    navigation: none;
+  ::view-transition-group(root),
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
   }
 
   .notice {

@@ -113,12 +113,12 @@ def test_the_app_does_not_start_without_its_settings(monkeypatch, tmp_path, miss
         web.main()
 
 
-def test_the_worker_changes_with_the_files(client):
-    link = re.search(r'data-worker="(/sw\.js\?v=\w{12})"', client.get("/entrar").text)[1]
-    assert client.get(link).mimetype == "text/javascript"
+def test_the_phones_know_when_the_files_change(app, signed_in):
+    assert signed_in.get("/sesion").json["files"] == app.config["FILES_VERSION"]
+    assert signed_in.get("/sw.js?v=1").mimetype == "text/javascript"
 
 
-def test_the_files_without_coverage_exist(client):
-    files = re.search(r"FILES = \[(.+)\]", client.get("/sw.js").text)[1].replace("OFFLINE_PAGE", '"/sin-cobertura"')
-    for path in json.loads(f"[{files}]"):
-        assert client.get(path).status_code == 200
+def test_the_worker_keeps_every_module(client):
+    listed = re.search(r"MODULES = \[(.+?)\]", client.get("/sw.js").text, re.DOTALL)[1]
+    modules = {path.stem for path in web.STATIC_FOLDER.glob("*.js")} - {"sw"}
+    assert set(re.findall(r'"(\w+)"', listed)) == modules

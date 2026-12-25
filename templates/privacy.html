@@ -12,7 +12,14 @@
   {% endif %}
   <li><strong>Los accesos:</strong> durante {{ access_days }} días, cuándo y desde qué dirección de internet se entra, se falla al entrar, se crea una cuenta, se invita a alguien o se cambia una contraseña.</li>
 </ul>
-<p>En tu móvil dejamos una cookie, para que sigas dentro, los nombres de tus vehículos y la página que ves cuando no hay cobertura. También los gastos y las fotos que aún no has terminado de guardar, hasta que los guardas o los descartas. Si sales de tu cuenta, esos gastos y fotos siguen en el móvil. No usamos publicidad ni medimos lo que haces.</p>
+<h2>En tu móvil</h2>
+<ul>
+  <li><strong>Una copia de tus vehículos y tus gastos:</strong> así puedes usar la app sin cobertura. Se borra al salir de tu cuenta.</li>
+  <li><strong>Lo que cambias sin cobertura:</strong> espera en el móvil hasta que se envía. Si tu sesión se cierra desde otro sitio, se queda hasta que vuelvas a entrar.</li>
+  {% if can_read %}<li><strong>Las fotos que aún no has revisado:</strong> hasta que guardas el gasto, las descartas o sales de tu cuenta.</li>{% endif %}
+  <li><strong>Una cookie y los archivos de la app:</strong> para que sigas dentro y se abra sin cobertura.</li>
+</ul>
+<p>Quien pueda usar tu móvil desbloqueado puede ver esa copia. No usamos publicidad ni medimos lo que haces.</p>
 {% if can_read %}<a class="button secondary" href="https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data">Leer la norma de Anthropic, en inglés</a>{% endif %}
 <a class="button secondary" href="{{ url_for('pages.home') }}">Volver al inicio</a>
 {% endblock %}

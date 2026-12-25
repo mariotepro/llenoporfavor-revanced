@@ -1,20 +1,59 @@
 "use strict";
 
-// Without coverage, the app explains it instead of showing the error of the browser.
-const CACHE = "offline";
-const OFFLINE_PAGE = "/sin-cobertura";
-const FILES = [OFFLINE_PAGE, "/static/style.css", "/static/app.js", "/static/pending.js", "/static/logo.svg"];
+// Keeps the empty app in the phone, so that it opens without coverage. The data are kept by the app itself.
+const VERSION = new URL(location.href).searchParams.get("v");
+const APP = "/app";
+const MODULES = [
+  "app",
+  "catalog",
+  "copy",
+  "dom",
+  "editors",
+  "figures",
+  "forms",
+  "parts",
+  "photos",
+  "screens",
+  "store",
+  "sync",
+].map((name) => `/static/${name}.js`);
+const SCREENS = /^\/($|gastos|estadisticas|vehiculos|apuntar|revisar|diferencias)/;
 
-self.addEventListener("install", (event) => {
-  self.skipWaiting();
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(FILES)));
-});
-
-self.addEventListener("fetch", (event) => {
-  event.respondWith(fetch(event.request).catch(() => kept(event.request)));
-});
-
-async function kept(request) {
-  const found = await caches.match(request.mode === "navigate" ? OFFLINE_PAGE : request, { ignoreSearch: true });
-  return found ?? Response.error();
+async function keepFiles() {
+  const cache = await caches.open(VERSION);
+  const page = await fetch(APP, { cache: "reload" });
+  const files = [...(await page.clone().text()).matchAll(/"(\/static\/[^"]+)"/g)].map((match) => match[1]);
+  await cache.put(APP, page);
+  await cache.addAll([...new Set([...files, ...MODULES])].map((file) => new Request(file, { cache: "reload" })));
+  await self.skipWaiting();
 }
+
+async function forgetOldFiles() {
+  const names = await caches.keys();
+  await Promise.all(names.filter((name) => name !== VERSION).map((name) => caches.delete(name)));
+}
+
+const kept = async (file) => (await caches.open(VERSION)).match(file);
+
+async function openPage(request) {
+  if (SCREENS.test(new URL(request.url).pathname)) {
+    return (await kept(APP)) ?? fetch(request);
+  }
+  try {
+    return await fetch(request);
+  } catch (error) {
+    console.warn("No coverage", error);
+    return (await kept(APP)) ?? Response.error();
+  }
+}
+
+self.addEventListener("install", (event) => event.waitUntil(keepFiles()));
+self.addEventListener("activate", (event) => event.waitUntil(forgetOldFiles()));
+self.addEventListener("fetch", (event) => {
+  const { request } = event;
+  if (request.mode === "navigate") {
+    event.respondWith(openPage(request));
+  } else if (new URL(request.url).pathname.startsWith("/static/")) {
+    event.respondWith(kept(request).then((file) => file ?? fetch(request)));
+  }
+});

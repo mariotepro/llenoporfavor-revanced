@@ -7,8 +7,8 @@ import logging
 import anthropic
 
 import figures
-import forms
-from forms import DUE, FUEL, KINDS, UPKEEP, Mistake
+import records
+from records import KINDS, LIMITS
 
 MODEL = "claude-haiku-5-5"
 # With the retry, less than what the proxies wait.
@@ -20,8 +20,13 @@ MAX_PHOTOS = 5
 JPEG_START = b"\xff\xd8\xff"
 MINUTES_IN_DAY = 24 * 60
 READINGS_EACH_DAY = 40
-NUMBERS = {"amount": (2, forms.MAX_CENTS), "km": (0, forms.MAX_KM)}
-FUEL_NUMBERS = {"units": (2, forms.MAX_HUNDREDTHS), "price": (3, forms.MAX_PRICE)}
+# Fields with a number, with their decimals and their limit.
+NUMBERS = {
+    "amount": (2, LIMITS["cents"]),
+    "km": (0, LIMITS["km"]),
+    "units": (2, LIMITS["hundredths"]),
+    "price": (3, LIMITS["price"]),
+}
 FIELDS = {
     "day": "Fecha del pago o del trabajo, como AAAA-MM-DD",
     "amount": "Total pagado en euros, con impuestos, como 74,74",
@@ -70,7 +75,7 @@ class Reader:
         """Prepare the connection, which stays unused until the first photo."""
         self.client = anthropic.Anthropic(api_key=key, timeout=TIMEOUT_SECONDS, max_retries=MAX_RETRIES)
 
-    def read(self, photos: list[bytes], vehicle: dict) -> dict:
+    def read(self, photos: list[bytes], fuel: str, km: str) -> dict:
         """Return the kind and the fields that the photos show, and which ones are doubtful."""
         images = [
             {
@@ -79,8 +84,8 @@ class Reader:
             }
             for photo in photos
         ]
-        known = f"Hoy es {figures.today()}. Combustible del vehículo: {vehicle['fuel']}. "
-        known += f"Últimos kilómetros apuntados: {vehicle['last_km'] or 'ninguno'}."
+        known = f"Hoy es {figures.today()}. Combustible del vehículo: {fuel or 'no se sabe'}. "
+        known += f"Últimos kilómetros apuntados: {km or 'ninguno'}."
         try:
             answer = self.client.messages.create(
                 model=MODEL,
@@ -110,41 +115,18 @@ def checked(answer: str) -> dict:
     texts = {field: str(said.get(field) or "").strip() for field in FIELDS}
     values = {field: usable(field, text) for field, text in texts.items()}
     doubtful |= {field for field in FIELDS if texts[field] and not values[field]}
-    return {**values, "kind": kind, "doubtful": doubtful}
+    return {**values, "kind": kind, "doubtful": sorted(doubtful)}
 
 
 def usable(field: str, text: str) -> str:
     """Return the text as the form would write it, or nothing if the form would not accept it."""
-    form = {field: text}
-    numbers = NUMBERS | FUEL_NUMBERS
-    try:
-        if field in numbers:
-            decimals, highest = numbers[field]
-            number = forms.number(form, field, "", decimals, highest)
-            return "" if number is None else figures.show(number, decimals)
-        if field in ("day", "due"):
-            forms.day(form, field, "")
-    except Mistake:
-        return ""
-    return text[: forms.MAX_SHORT]
-
-
-# What each group of expenses should have, besides the day and the amount.
-EXPECTED = {FUEL: {"units", "price", "km"}, UPKEEP: {"work", "km"}, DUE: {"due"}}
-
-
-def to_check(values: dict, others: list) -> tuple[set[str], str]:
-    """Return which fields have to be looked at before saving, and what does not fit."""
-    kind = values["kind"]
-    wanted = {"day", "amount"} | EXPECTED.get(KINDS[kind][1], set())
-    look = {field for field in wanted if not values.get(field)} | set(values.get("doubtful", ()))
-    try:
-        expense = forms.expense(values, kind)
-        forms.due_day(values, kind)
-    except Mistake as mistake:
-        return look | {"day", "amount", "due"}, str(mistake)
-    problem = forms.doubt(expense, others)
-    if problem is None:
-        return look, ""
-    # Without the other expenses, only the amount may not fit.
-    return look | ({"units", "price", "amount"} if forms.doubt(expense, []) else {"km"}), problem
+    if field in NUMBERS:
+        decimals, highest = NUMBERS[field]
+        number = figures.parse(text, decimals)
+        return "" if number is None or number > highest else figures.show(number, decimals)
+    if field in ("day", "due"):
+        try:
+            return records.day({field: text}, field) or ""
+        except records.Wrong:
+            return ""
+    return text[: LIMITS["short"]]
