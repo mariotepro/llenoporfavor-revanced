@@ -71,8 +71,17 @@ def test_other_errors_have_a_page_too(client):
 
 @pytest.mark.parametrize(("size", "status"), [(web.MAX_BODY_BYTES, 200), (web.MAX_BODY_BYTES + 1, 413)])
 def test_the_size_of_what_is_sent_has_a_limit(app, client, size, status):
+    app.config["WTF_CSRF_ENABLED"] = False
     app.add_url_rule("/echo", view_func=lambda: str(len(request.get_data())), methods=["POST"])
     assert client.post("/echo", data=b"x" * size).status_code == status
+
+
+def test_a_form_from_another_website_is_refused(app, client):
+    app.secret_key = "only for this test"
+    app.add_url_rule("/save", view_func=lambda: "Saved", methods=["POST"])
+    answer = client.post("/save", data={"name": "value"})
+    assert answer.status_code == 400
+    assert "Saved" not in answer.text
 
 
 def test_the_reason_of_a_failure_only_goes_to_the_log(app, client, caplog):

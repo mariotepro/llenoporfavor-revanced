@@ -6,6 +6,7 @@ from pathlib import Path
 
 import waitress
 from flask import Flask, render_template, url_for
+from flask_wtf import CSRFProtect
 from werkzeug.exceptions import HTTPException, InternalServerError, NotFound, RequestEntityTooLarge
 from werkzeug.wrappers import Response
 
@@ -59,6 +60,7 @@ def protect(response: Response) -> Response:
 def create_app() -> Flask:
     """Create the website."""
     app = Flask(__name__)
+    CSRFProtect(app)
     app.config["MAX_CONTENT_LENGTH"] = MAX_BODY_BYTES
     versions = {path.name: fingerprint(path.name) for path in STATIC_FOLDER.iterdir()}
 
