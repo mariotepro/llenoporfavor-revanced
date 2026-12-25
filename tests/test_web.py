@@ -42,6 +42,7 @@ def test_the_font_is_not_asked_for_again(client):
     address = re.search(r'preload" href="([^"]+)"', client.get("/entrar").text)[1]
     assert address.removeprefix("/static/") in (web.STATIC_FOLDER / "style.css").read_text()
     assert "immutable" in client.get(address).headers["Cache-Control"]
+    assert "immutable" not in client.get("/static/doto.woff2?v=other").headers["Cache-Control"]
     assert "immutable" not in client.get("/sw.js?v=1").headers["Cache-Control"]
 
 

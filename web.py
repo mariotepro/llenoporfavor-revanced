@@ -66,7 +66,7 @@ def protect(response: Response) -> Response:
     response.headers.update(SECURITY_HEADERS)
     if response.mimetype == "text/html":
         response.headers["Cache-Control"] = "no-store"
-    elif request.endpoint == "static" and "v" in request.args:
+    elif request.endpoint == "static" and request.args.get("v") == fingerprint(request.view_args["filename"]):
         # Asking again for the font on each page would show the numbers late. A new version has another address.
         response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     return response

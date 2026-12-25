@@ -2,7 +2,7 @@
   font-family: Doto;
   src: url("doto.woff2?v=4b55b0a58bf6") format("woff2");
   font-weight: 900;
-  font-display: block;
+  font-display: optional;
 }
 
 :root {

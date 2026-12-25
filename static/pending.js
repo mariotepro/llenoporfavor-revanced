@@ -78,7 +78,9 @@ function showPhotos(place, photos, name, onTap) {
     const image = document.createElement("img");
     button.type = "button";
     image.src = URL.createObjectURL(photo);
-    image.addEventListener("load", () => URL.revokeObjectURL(image.src));
+    for (const end of ["load", "error"]) {
+      image.addEventListener(end, () => URL.revokeObjectURL(image.src));
+    }
     image.alt = `${name} ${index + 1}`;
     button.append(image);
     button.addEventListener("click", () => onTap(index, button));
