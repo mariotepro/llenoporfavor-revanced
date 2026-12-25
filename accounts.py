@@ -196,12 +196,6 @@ def change_password() -> Response | str | tuple[str, int]:
     return start_session(g.user["id"])
 
 
-@accounts.get("/cuenta")
-def account() -> str:
-    """Show what can be done with the account."""
-    return render_template("account.html")
-
-
 @accounts.post("/invitar")
 def invite() -> str:
     """Show a new invitation. It cannot be seen again."""

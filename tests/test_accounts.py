@@ -36,7 +36,7 @@ def sign_up(browser, code, name=OTHER, password=OTHER_PASSWORD):
     return browser.send("/crear-cuenta", code=code, name=name, password=password)
 
 
-@pytest.mark.parametrize("path", ["/", "/cuenta", "/contrasena"])
+@pytest.mark.parametrize("path", ["/", "/gastos", "/contrasena"])
 def test_a_visitor_has_to_sign_in(browser, path):
     answer = browser.get(path)
     assert answer.request.path == "/entrar"
@@ -152,14 +152,14 @@ def test_the_limit_ends_after_a_while(monkeypatch):
 
 def test_sign_out_makes_the_cookie_useless(app, signed_in):
     cookie = signed_in.client.get_cookie("__Host-lleno").value
-    assert signed_in.send("/salir", page="/cuenta").request.path == "/entrar"
+    assert signed_in.send("/salir", page="/").request.path == "/entrar"
     thief = Browser(app)
     thief.client.set_cookie("__Host-lleno", cookie, secure=True)
     assert thief.get("/").request.path == "/entrar"
 
 
 def test_sign_in_again_closes_the_previous_session(signed_in, store):
-    signed_in.send("/entrar", page="/cuenta", name=NAME, password=PASSWORD)
+    signed_in.send("/entrar", page="/", name=NAME, password=PASSWORD)
     with closing(sqlite3.connect(store.path)) as db:
         assert db.execute("SELECT count(*) FROM sessions").fetchone() == (1,)
 
@@ -242,11 +242,11 @@ def test_a_temporary_password_has_to_be_changed(browser, store):
     answer = browser.sign_in(password="temporary")
     assert answer.request.path == "/contrasena"
     assert "Tu contraseña es temporal" in answer.text
-    assert browser.get("/cuenta").request.path == "/contrasena"
+    assert browser.get("/").request.path == "/contrasena"
     assert browser.get("/privacidad").request.path == "/privacidad"
     answer = browser.send("/contrasena", current="temporary", password=PASSWORD)
     assert answer.request.path == "/"
-    assert browser.get("/cuenta").request.path == "/cuenta"
+    assert browser.get("/").request.path == "/"
 
 
 @pytest.mark.parametrize(("wait", "status"), [(TEMPORARY_LASTS - 1, 200), (TEMPORARY_LASTS, 401)])
@@ -265,13 +265,13 @@ def test_a_new_temporary_password_closes_the_sessions(signed_in, store, admin):
 
 
 def test_invite_and_sign_up(app, signed_in, store):
-    page = signed_in.send("/invitar", page="/cuenta").text
+    page = signed_in.send("/invitar", page="/").text
     code = re.search(r'class="code">([^<]+)<', page)[1]
     guest = Browser(app)
     assert START in sign_up(guest, f" {code.upper().replace(' ', '-')} ").text
     assert [event for event, *_ in events(store)] == ["entered", "invited", "registered"]
-    assert "Crear una invitación" not in guest.get("/cuenta").text
-    assert guest.send("/invitar", page="/cuenta").status_code == 403
+    assert "Crear una invitación" not in guest.get("/").text
+    assert guest.send("/invitar", page="/").status_code == 403
     assert accounts.NOT_INVITED in sign_up(Browser(app), code, name="eva").text
 
 

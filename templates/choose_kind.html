@@ -13,13 +13,13 @@
   <p>Haz una foto del ticket o la factura. Puedes añadir el surtidor y el cuentakilómetros, hasta {{ MAX_PHOTOS }} fotos.</p>
   {{ photo_input() }}
   <button hidden>Leer las fotos</button>
-  <small>Las fotos se envían a Anthropic, la empresa de Claude, para leerlas. <a href="{{ url_for('accounts.privacy') }}">Qué guarda la app</a></small>
+  <small>Las fotos se envían a Anthropic, la empresa de Claude, para leerlas.</small>
 </form>
 <h2>A mano</h2>
 {% endif %}
 <div class="tiles">
   {% for key, (name, _) in KINDS.items() %}
-  <a class="card" href="{{ url_for('pages.new_expense', vehicle_id=vehicle.id, kind=key) }}"><b>{{ name }}</b></a>
+  <a class="card" href="{{ url_for('pages.new_expense', vehicle_id=vehicle.id, kind=key) }}">{{ icon(key) }}<b>{{ name }}</b></a>
   {% endfor %}
 </div>
 {% endblock %}

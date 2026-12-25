@@ -4,7 +4,16 @@
 <div class="top">
   <img src="{{ static_url('logo.svg') }}" alt="" width="40" height="40">
   <h1>Lleno, por favor</h1>
-  <a href="{{ url_for('accounts.account') }}">Tu cuenta</a>
+  <button class="avatar" popovertarget="account"><span aria-hidden="true">{{ g.user.name[0]|upper }}</span><span class="spoken">Tu cuenta</span></button>
+  <div class="card menu" id="account" popover>
+    <b>{{ g.user.name }}</b>
+    <a class="button secondary" href="{{ url_for('accounts.change_password') }}">Cambiar contraseña</a>
+    {% if g.user.is_admin %}
+    <form method="post" action="{{ url_for('accounts.invite') }}">{{ csrf() }}<button class="secondary">Crear una invitación</button></form>
+    {% endif %}
+    <a class="button secondary" href="{{ url_for('accounts.privacy') }}">Qué guarda la app</a>
+    <form method="post" action="{{ url_for('accounts.sign_out') }}">{{ csrf() }}<button class="secondary">Salir</button></form>
+  </div>
 </div>
 <form method="post" enctype="multipart/form-data" data-send="{{ url_for('pages.review', vehicle_id=0) }}" hidden>{{ csrf() }}</form>
 {{ pending_list() }}

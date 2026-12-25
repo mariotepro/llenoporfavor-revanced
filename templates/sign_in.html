@@ -11,6 +11,6 @@
 <button>Entrar</button>
 {% endblock %}
 {% block after %}
-<p><a href="{{ url_for('accounts.sign_up') }}">Tengo una invitación</a></p>
-<p><a href="{{ url_for('accounts.privacy') }}">Qué guarda la app</a></p>
+<a class="button secondary" href="{{ url_for('accounts.sign_up') }}">Tengo una invitación</a>
+<a class="button secondary" href="{{ url_for('accounts.privacy') }}">Qué guarda la app</a>
 {% endblock %}

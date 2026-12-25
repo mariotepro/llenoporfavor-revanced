@@ -7,13 +7,13 @@
   <div class="top">
     <img src="{{ static_url('logo.svg') }}" alt="" width="40" height="40">
     <h1>No hay cobertura</h1>
-    <a href="{{ url_for('pages.home') }}">Probar otra vez</a>
   </div>
   <p>Los gastos nuevos se guardan en este móvil. Cuando tengas cobertura, los verás en el inicio para revisarlos. Si estabas cambiando otra cosa, no se ha guardado.</p>
+  <a class="button secondary" href="{{ url_for('pages.home') }}">Probar otra vez</a>
   {{ pending_list(can_review=False) }}
   <form class="card" data-offline-form hidden>
     <h2>Apuntar un gasto</h2>
-    <label>Vehículo<select name="vehicle"></select></label>
+    <fieldset><legend>Vehículo</legend><div class="icons" data-choices></div></fieldset>
     {% if can_read %}
     {{ photo_input() }}
     <small>Con fotos no hace falta escribir nada más.</small>

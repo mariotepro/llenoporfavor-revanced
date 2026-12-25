@@ -6,6 +6,7 @@ import pytest
 from conftest import CAR, ago
 
 import forms
+from garage import Garage
 from icons import ART, COLORS, VEHICLES, icon
 
 pytestmark = pytest.mark.usefixtures("today")
@@ -299,7 +300,7 @@ def test_nobody_reaches_what_is_not_theirs(stranger, garage, admin, car, add):
         f"/gastos/{expense}/borrar",
     ):
         fields = {**CAR, "day": ago(0), "amount": "1", "form_id": "x"}
-        assert stranger.send(path, page="/cuenta", **fields).status_code == 404
+        assert stranger.send(path, page="/", **fields).status_code == 404
     for path in ("/", "/gastos", f"/gastos?vehiculo={car}", "/estadisticas", "/vehiculos"):
         page = stranger.get(path).text
         assert "Secreto" not in page
@@ -327,8 +328,17 @@ def test_an_unknown_kind_does_not_exist(signed_in, car):
 
 
 def test_every_vehicle_has_its_drawing():
-    assert set(VEHICLES) <= set(ART)
+    assert {*VEHICLES, *forms.KINDS} <= set(ART)
     for name in ART:
         assert len({len(row) for row in ART[name].split()}) == 1, name
     for color, (_, value) in COLORS.items():
         assert value in icon("berlina", color)
+
+
+def test_electric_charges_of_older_versions_are_kept(signed_in, garage, admin, add, store):
+    add("peaje")
+    with store.connect() as db:
+        db.execute("UPDATE expenses SET kind = 'recarga'")
+    Garage(store)
+    assert [e["kind"] for e in garage.expenses(admin)] == ["otro"]
+    assert signed_in.get("/gastos").status_code == 200

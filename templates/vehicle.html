@@ -32,6 +32,6 @@
 {% else %}<p class="quiet">Guarda aquí el aceite, las bombillas o la referencia de un repuesto.</p>{% endif %}
 {% if vehicle.notes %}<h2>Notas</h2><p class="card note">{{ vehicle.notes }}</p>{% endif %}
 <p class="ends"><span>Total gastado</span><b>{{ figures.euros(spent) }}</b></p>
-<p><a href="{{ url_for('pages.expenses', vehiculo=vehicle.id) }}">Ver todos sus gastos</a></p>
+<a class="button secondary" href="{{ url_for('pages.expenses', vehiculo=vehicle.id) }}">Ver todos sus gastos</a>
 <a class="button secondary" href="{{ url_for('pages.change_vehicle', vehicle_id=vehicle.id) }}">Cambiar datos</a>
 {% endblock %}

@@ -31,14 +31,16 @@ CREATE TABLE IF NOT EXISTS expenses (
     day TEXT NOT NULL,
     cents INTEGER NOT NULL,
     km INTEGER,
-    hundredths INTEGER,  -- Of a liter or of a kWh
-    price INTEGER,  -- Thousandths of a euro for each liter or kWh
+    hundredths INTEGER,  -- Of a liter
+    price INTEGER,  -- Thousandths of a euro for each liter
     is_full INTEGER NOT NULL,
     work TEXT NOT NULL,
     place TEXT NOT NULL,
     note TEXT NOT NULL,
     UNIQUE (vehicle_id, form_id)
 );
+-- Version 0.2 had a kind for electric charges. Nothing could show them now.
+UPDATE expenses SET kind = 'otro' WHERE kind = 'recarga';
 """
 VEHICLES = """
 SELECT vehicles.*, max(coalesce(vehicles.km, 0), coalesce(max(expenses.km), 0)) AS last_km, count(expenses.id) AS uses

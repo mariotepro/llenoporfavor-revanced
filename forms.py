@@ -10,7 +10,6 @@ FUEL, UPKEEP, DUE, OTHER = "fuel", "upkeep", "due", "other"
 # Kinds of expense, with their names and the group that decides which fields they have.
 KINDS = {
     "repostaje": ("Repostaje", FUEL),
-    "recarga": ("Recarga eléctrica", FUEL),
     "mantenimiento": ("Mantenimiento", UPKEEP),
     "reparacion": ("Reparación", UPKEEP),
     "revision": ("Revisión", UPKEEP),

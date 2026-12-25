@@ -16,6 +16,11 @@
 * {
   box-sizing: border-box;
   min-width: 0;
+  scrollbar-width: none;
+}
+
+::-webkit-scrollbar {
+  display: none;
 }
 
 html {
@@ -210,6 +215,7 @@ small,
 
 .ends span:first-child,
 .note,
+dt,
 dd {
   overflow-wrap: anywhere;
 }
@@ -244,8 +250,29 @@ dd {
   flex: 1;
 }
 
-.top a {
-  padding: 0.7rem 0;
+.avatar {
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+  background: none;
+  color: #fff;
+  font: 900 1.7rem/1 Doto, monospace;
+}
+
+/* Under the circle that opens it, also on wide screens. */
+.menu {
+  inset: calc(4.75rem + env(safe-area-inset-top)) max(1rem, 50vw - 15rem) auto auto;
+  width: min(18rem, 100vw - 2rem);
+  border: 1px solid var(--line);
+  color: #fff;
+}
+
+.menu:not(:popover-open) {
+  display: none;
+}
+
+.menu b {
+  overflow-wrap: anywhere;
 }
 
 section {
@@ -343,9 +370,11 @@ dl div + div {
   height: 4rem;
 }
 
+/* A detail that does not fit next to its name goes below it. */
 dl div {
   display: flex;
-  gap: 1rem;
+  flex-wrap: wrap;
+  gap: 0 1rem;
   justify-content: space-between;
   padding: 0.5rem 0;
 }
@@ -362,34 +391,48 @@ dt {
 dd {
   margin: 0;
   font-weight: 600;
-  text-align: right;
 }
 
-.chips,
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
-  overflow-x: auto;
 }
 
-.chips a,
-.tabs a {
-  flex: none;
-  padding: 0.65rem 1rem;
+.filter {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(4rem, 1fr));
+  gap: 0.5rem;
+}
+
+.tabs a,
+.filter a {
   border: 1px solid var(--line);
   border-radius: 99px;
+  font-size: 0.9rem;
+  text-align: center;
   text-decoration: none;
 }
 
 .tabs a {
   flex: auto;
   padding: 0.65rem 0.6rem;
-  font-size: 0.9rem;
-  text-align: center;
 }
 
-.chips [aria-current],
-.tabs [aria-current] {
+.filter a {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 3.25rem;
+}
+
+.filter .icon {
+  width: 3rem;
+  height: 1.6rem;
+}
+
+.tabs [aria-current],
+.filter [aria-current] {
   background: #fff;
   color: #000;
   font-weight: 600;
@@ -573,6 +616,17 @@ textarea {
   color: #fff;
 }
 
+/* Safari gives the dates a width and a height of their own. */
+input[type="date"] {
+  height: 3rem;
+  appearance: none;
+}
+
+::-webkit-date-and-time-value {
+  margin: 0;
+  text-align: left;
+}
+
 button,
 .button {
   position: relative;
@@ -656,14 +710,16 @@ button:disabled {
   display: none !important;
 }
 
-details,
 summary {
-  min-height: 2.75rem;
+  list-style: none;
 }
 
-summary {
-  color: var(--quiet);
-  cursor: pointer;
+summary::-webkit-details-marker {
+  display: none;
+}
+
+details[open] summary {
+  margin-bottom: 1rem;
 }
 
 .problem,

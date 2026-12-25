@@ -1,8 +1,8 @@
 "use strict";
 
 const MIN_SWIPE = 70;
-// These scroll sideways, or need the finger for something else.
-const NOT_SWIPED = ".chips, .tabs, input, select, textarea";
+// These need the finger for something else.
+const NOT_SWIPED = "input, select, textarea";
 
 const { worker } = document.currentScript.dataset;
 

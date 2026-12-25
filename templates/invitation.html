@@ -5,5 +5,5 @@
 <p>Copia el código y envíaselo a la persona que quieras invitar. No podrás volver a verlo.</p>
 <p class="code">{{ code }}</p>
 <p>Sirve para crear una sola cuenta y caduca en {{ invitation_days }} días.</p>
-<p><a href="{{ url_for('accounts.account') }}">Volver a tu cuenta</a></p>
+<a class="button secondary" href="{{ url_for('pages.home') }}">Volver al inicio</a>
 {% endblock %}

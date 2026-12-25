@@ -78,12 +78,12 @@ function showPhotos(place, photos, name, onTap) {
     const image = document.createElement("img");
     button.type = "button";
     image.src = URL.createObjectURL(photo);
+    image.addEventListener("load", () => URL.revokeObjectURL(image.src));
     image.alt = `${name} ${index + 1}`;
     button.append(image);
     button.addEventListener("click", () => onTap(index, button));
     return button;
   });
-  place.querySelectorAll("img").forEach((old) => URL.revokeObjectURL(old.src));
   place.replaceChildren(...buttons);
 }
 
@@ -249,11 +249,19 @@ function today() {
   return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => `${part}`.padStart(2, "0")).join("-");
 }
 
+function vehicleChoice([id, name], index) {
+  const label = document.createElement("label");
+  const input = document.createElement("input");
+  Object.assign(input, { type: "radio", name: "vehicle", value: id, defaultChecked: index === 0 });
+  label.append(input, name);
+  return label;
+}
+
 function prepareOffline(form) {
   const vehicles = JSON.parse(localStorage.getItem("vehicles") ?? "[]");
-  const { vehicle, kind } = form.elements;
+  const { kind } = form.elements;
   const byHand = one("[data-by-hand]", form);
-  vehicle.append(...vehicles.map(([id, name]) => new Option(name, id)));
+  one("[data-choices]", form).append(...vehicles.map(vehicleChoice));
   form.hidden = vehicles.length === 0;
   const photos = pickPhotos(form, (picked) => {
     byHand.hidden = picked.length > 0;
@@ -262,7 +270,7 @@ function prepareOffline(form) {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const { vehicle: id, ...fields } = Object.fromEntries(new FormData(form));
-    const item = { id: crypto.randomUUID(), vehicle: id, name: vehicle.selectedOptions[0].text };
+    const item = { id: crypto.randomUUID(), vehicle: id, name: new Map(vehicles).get(Number(id)) };
     const typed = { title: kind.selectedOptions[0].text, fields: { ...fields, day: today(), is_full: "on" } };
     try {
       await keep(photos.length ? { ...item, photos } : { ...item, ...typed });

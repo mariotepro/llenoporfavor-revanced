@@ -112,7 +112,7 @@ def fill(km, hundredths, is_full=True, **values):
         ([fill(900, 700, False), fill(1000, 5000), fill(2000, 4000)], [(4000, 1000)]),
         ([fill(1000, 5000), fill(1000, 4000)], []),
         ([fill(1000, 5000), fill(2000, None)], []),
-        ([fill(1000, 5000), fill(None, 4000), fill(2000, 4000, kind="recarga")], []),
+        ([fill(1000, 5000), fill(None, 4000), fill(2000, 4000, kind="peaje")], []),
     ],
 )
 def test_consumption(fills, trips):

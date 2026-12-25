@@ -79,10 +79,11 @@
 
 {% macro vehicle_filter(endpoint, vehicles, chosen, extra={}) %}
 {% if vehicles|length > 1 %}
-<p class="chips">
+<div class="filter">
   <a href="{{ url_for(endpoint, **extra) }}" {% if chosen is none %}aria-current="true"{% endif %}>Todos</a>
-  {% for v in vehicles %}<a href="{{ url_for(endpoint, vehiculo=v.id, **extra) }}" {% if chosen == v.id %}aria-current="true"{% endif %}>{{ v.name }}</a>{% endfor %}
-</p>
+  {% for v in vehicles %}<a href="{{ url_for(endpoint, vehiculo=v.id, **extra) }}" {% if chosen == v.id %}aria-current="true"{% endif %}>{{ icon(v.icon, v.color) }}<span class="spoken">{{ v.name }}</span></a>{% endfor %}
+</div>
+{% for v in vehicles if v.id == chosen %}<b>{{ v.name }}</b>{% endfor %}
 {% endif %}
 {% endmacro %}
 
@@ -97,7 +98,7 @@
 
 {% macro delete_form(action, title, warning) %}
 <details>
-  <summary>{{ title }}</summary>
+  <summary class="button danger">{{ title }}</summary>
   <form method="post" action="{{ action }}">
     {{ csrf() }}
     <p>{{ warning }} No se puede deshacer.</p>

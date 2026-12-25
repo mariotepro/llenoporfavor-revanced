@@ -25,8 +25,8 @@ FUEL_NUMBERS = {"units": (2, forms.MAX_HUNDREDTHS), "price": (3, forms.MAX_PRICE
 FIELDS = {
     "day": "Fecha del pago o del trabajo, como AAAA-MM-DD",
     "amount": "Total pagado en euros, con impuestos, como 74,74",
-    "units": "Solo en repostajes y recargas: litros o kWh, como 52,30",
-    "price": "Solo en repostajes y recargas: euros por litro o kWh, como 1,429",
+    "units": "Solo en repostajes: litros, como 52,30",
+    "price": "Solo en repostajes: euros por litro, como 1,429",
     "km": "Kilómetros totales del cuentakilómetros, sin decimales, como 213716. No sirve el parcial de un viaje",
     "work": "Solo en trabajos de taller: qué se ha hecho, en pocas palabras, como Cambio de ruedas",
     "due": "Solo en seguros e ITV: hasta qué día valen, como AAAA-MM-DD",

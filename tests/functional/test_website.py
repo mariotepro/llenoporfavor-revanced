@@ -130,7 +130,7 @@ def test_from_the_first_password_to_inviting_someone(new_phone, temporary_passwo
     phone.get_by_label("Contraseña nueva").fill("caballo lento sin prisa")
     phone.get_by_role("button", name="Cambiar contraseña").click()
     expect(phone.get_by_role("heading", name="Hola, ana")).to_be_visible()
-    phone.get_by_role("link", name="Tu cuenta").click()
+    phone.get_by_role("button", name="Tu cuenta").click()
     phone.get_by_role("button", name="Crear una invitación").click()
     code = phone.locator(".code").inner_text()
 
@@ -142,7 +142,7 @@ def test_from_the_first_password_to_inviting_someone(new_phone, temporary_passwo
     guest.get_by_label("Contraseña nueva").fill("cuatro nubes de verano")
     guest.get_by_role("button", name="Crear cuenta").click()
     expect(guest.get_by_role("heading", name="Hola, luis")).to_be_visible()
-    guest.get_by_role("link", name="Tu cuenta").click()
+    guest.get_by_role("button", name="Tu cuenta").click()
     guest.get_by_role("button", name="Salir").click()
     expect(guest.get_by_role("heading", name="Entrar")).to_be_visible()
     sign_in(guest, "luis", "cuatro nubes de verano")
@@ -181,9 +181,53 @@ def test_add_an_expense_and_find_it(phone):
 
 
 def test_nothing_is_wider_than_the_phone(phone):
-    for path in ("/", "/gastos", "/estadisticas", "/vehiculos", "/vehiculos/nuevo", "/cuenta"):
+    for path in ("/", "/gastos", "/estadisticas", "/vehiculos", "/vehiculos/nuevo"):
         phone.goto(path)
         assert phone.evaluate("document.documentElement.scrollWidth") == 320, path
+
+
+def test_the_account_menu_changes_the_password(phone):
+    phone.goto("/")
+    menu = phone.locator("#account")
+    expect(menu).to_be_hidden()
+    phone.get_by_role("button", name="Tu cuenta").click()
+    expect(menu).to_be_visible()
+    phone.mouse.click(5, 700)
+    expect(menu).to_be_hidden()
+    phone.get_by_role("button", name="Tu cuenta").click()
+    phone.get_by_role("link", name="Cambiar contraseña").click()
+    expect(phone.get_by_label("Contraseña actual")).to_be_visible()
+
+
+def test_long_details_do_not_cover_their_names(phone):
+    phone.goto("/vehiculos")
+    phone.get_by_role("link", name="Passat").first.click()
+    phone.get_by_role("link", name="Cambiar datos").click()
+    phone.get_by_label("Dato 1").fill("Neumáticos")
+    phone.get_by_label("Valor 1").fill("215/60 R16 o 215/55 R17 de serie; mira el flanco (por comprobar)")
+    phone.get_by_label("Dato 2").fill("n" * 80)
+    phone.get_by_label("Valor 2").fill("v" * 80)
+    phone.get_by_role("button", name="Guardar vehículo").click()
+    for name, detail in zip(phone.locator("dt").all(), phone.locator("dd").all(), strict=True):
+        above, below = name.bounding_box(), detail.bounding_box()
+        assert above["y"] + above["height"] <= below["y"]
+    assert phone.evaluate("document.documentElement.scrollWidth") == 320
+
+
+def test_choosing_a_vehicle_takes_one_tap(phone):
+    for _ in range(5):
+        phone.goto("/vehiculos/nuevo")
+        phone.get_by_label("Nombre").fill("Moto de carretera larga")
+        phone.get_by_role("button", name="Guardar vehículo").click()
+    for path in ("/gastos", "/estadisticas"):
+        phone.goto(path)
+        for choice in phone.locator(".filter a").all():
+            box = choice.bounding_box()
+            assert box["x"] >= 0, path
+            assert box["x"] + box["width"] <= 320, path
+        phone.locator(".filter").get_by_role("link", name="Passat").click()
+        expect(phone.locator(".filter [aria-current]")).to_have_text("Passat")
+        assert phone.evaluate("document.documentElement.scrollWidth") == 320
 
 
 def swipe(page, start, end):
@@ -357,7 +401,7 @@ def test_an_expense_written_without_coverage_is_reviewed_later(traveler, claude)
 def test_the_phone_has_no_room_for_the_expense(traveler):
     traveler.context.set_offline(True)
     traveler.goto("/")
-    traveler.evaluate("IDBObjectStore.prototype.put = () => { throw new Error('Full'); }")
+    traveler.evaluate("() => { IDBObjectStore.prototype.put = () => { throw new Error('Full'); }; }")
     traveler.get_by_label("Importe en €").fill("6,40")
     traveler.get_by_role("button", name="Guardar en este móvil").click()
     expect(traveler.get_by_role("alert")).to_contain_text("No hemos podido guardarlo")
