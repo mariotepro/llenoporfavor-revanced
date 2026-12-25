@@ -2,7 +2,7 @@
 {% from "parts.html" import notices %}
 {% block body %}
 <header>
-  <a class="tool" href="{% block back %}{% endblock %}" aria-label="Volver">{{ icon("back") }}</a>
+  <a class="tool" href="{% block back %}{% endblock %}">{{ icon("back") }}<span class="spoken">Volver</span></a>
   <h1>{{ self.title() }}</h1>
   {% block close %}{% endblock %}
 </header>

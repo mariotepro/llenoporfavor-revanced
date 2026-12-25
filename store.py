@@ -88,10 +88,11 @@ class Store:
         """Return the current time in seconds."""
         return int(self.clock())
 
-    def user(self, name: str) -> sqlite3.Row | None:
+    def user(self, name: str) -> dict | None:
         """Return the user with that name."""
         with self.connect() as db:
-            return db.execute("SELECT * FROM users WHERE name = ?", (name,)).fetchone()
+            found = db.execute("SELECT * FROM users WHERE name = ?", (name,)).fetchone()
+        return dict(found) if found else None
 
     def set_temporary_password(self, name: str, password_hash: str) -> bool:
         """Create an admin, or change the password of an existing user. Tell whether the user is new."""

@@ -23,8 +23,8 @@ MONTHS = (
     "diciembre",
 )
 SHORT_MONTHS = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic")
-GROUPED = re.compile(r"[0-9]{1,3}(\.[0-9]{3})+")
-NUMBER = re.compile(r"[0-9]{1,9}([.,][0-9]{1,3})?")
+GROUPED = re.compile(r"\d{1,3}(\.\d{3})+", re.ASCII)
+NUMBER = re.compile(r"\d{1,9}([.,]\d{1,3})?", re.ASCII)
 CHART_MONTHS = 6
 CHART_DOTS = 8
 # The dots are worth a round number of euros.
@@ -117,13 +117,13 @@ def versus_last_month(expenses: list[Mapping]) -> tuple[str, str] | None:
     now = today()
     this_month = now.isoformat()[:7]
     last_month = previous_month(this_month)
-    before = [e for e in expenses if e["day"][:7] == last_month and int(e["day"][8:]) <= now.day]
+    before = [e for e in expenses if e["day"].startswith(last_month) and int(e["day"][8:]) <= now.day]
     if not before:
         return None
-    change = total(e for e in expenses if e["day"][:7] == this_month) - total(before)
+    change = total(e for e in expenses if e["day"].startswith(this_month)) - total(before)
     amount = f"{show(round(abs(change) / 100))}\N{NO-BREAK SPACE}€"
-    words = "Lo mismo" if amount.startswith("0") else f"{amount} {'más' if change > 0 else 'menos'}"
-    return words, MONTHS[int(last_month[5:]) - 1]
+    side = "más" if change > 0 else "menos"
+    return "Lo mismo" if amount.startswith("0") else f"{amount} {side}", MONTHS[int(last_month[5:]) - 1]
 
 
 def consumption(expenses: Iterable[Mapping]) -> list[tuple[int, int]]:

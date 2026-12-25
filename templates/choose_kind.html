@@ -1,7 +1,7 @@
 {% extends "sheet.html" %}
 {% block title %}¿Qué quieres apuntar?{% endblock %}
 {% block back %}{{ url_for("pages.choose_vehicle") }}{% endblock %}
-{% block close %}<a class="tool" href="{{ url_for('pages.home') }}" aria-label="Cerrar">{{ icon("close") }}</a>{% endblock %}
+{% block close %}<a class="tool" href="{{ url_for('pages.home') }}">{{ icon("close") }}<span class="spoken">Cerrar</span></a>{% endblock %}
 {% block content %}
 <div class="vehicle small">{{ icon(vehicle.icon, vehicle.color) }}<b>{{ vehicle.name }}</b></div>
 <div class="tiles">

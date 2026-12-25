@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "parts.html" import notices %}
 {% macro tab(endpoint, art, name) %}
-<a href="{{ url_for(endpoint) }}" {% if request.endpoint == endpoint %}aria-current="page"{% endif %} aria-label="{{ name }}">{{ icon(art) }}<span>{{ name }}</span></a>
+<a href="{{ url_for(endpoint) }}" {% if request.endpoint == endpoint %}aria-current="page"{% endif %}>{{ icon(art) }}<span>{{ name }}</span></a>
 {% endmacro %}
 {% block body %}
 <main class="section">
@@ -9,7 +9,7 @@
 </main>
 {{ notices() }}
 <nav aria-label="Secciones">
-  <a class="add" href="{{ url_for('pages.choose_vehicle') }}" aria-label="Apuntar un gasto">{{ icon("add") }}</a>
+  <a class="add" href="{{ url_for('pages.choose_vehicle') }}">{{ icon("add") }}<span class="spoken">Apuntar un gasto</span></a>
   {{ tab("pages.home", "home", "Inicio") }}
   {{ tab("pages.expenses", "expenses", "Gastos") }}
   {{ tab("pages.statistics", "figures", "Estadísticas") }}

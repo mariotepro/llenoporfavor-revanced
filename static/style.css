@@ -2,6 +2,7 @@
   font-family: Doto;
   src: url("doto.woff2") format("woff2");
   font-weight: 900;
+  font-display: swap;
 }
 
 :root {
@@ -116,7 +117,7 @@ nav .icon {
 }
 
 nav span {
-  visibility: hidden;
+  opacity: 0;
 }
 
 nav [aria-current] {
@@ -125,7 +126,7 @@ nav [aria-current] {
 }
 
 nav [aria-current] span {
-  visibility: visible;
+  opacity: 1;
 }
 
 nav .add {
@@ -219,6 +220,16 @@ dd {
 
 .code {
   font: 700 1.5rem/1.5 ui-monospace, monospace;
+}
+
+/* Only for screen readers, because the icon already says it. */
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* Blocks */

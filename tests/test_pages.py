@@ -259,7 +259,7 @@ def test_an_expense_does_not_doubt_of_itself(signed_in, garage, admin, add):
 )
 def test_something_useful_after_saving(add, kind, first, second, useful):
     add(kind, **{"day": ago(20), **first})
-    notice = re.search(r'role="status">([^<]+)<', add(kind, **second).text)[1]
+    notice = re.search(r'class="notice">([^<]+)<', add(kind, **second).text)[1]
     assert notice == " ".join(filter(None, ["Gasto guardado.", useful]))
 
 

@@ -1,6 +1,5 @@
 """Pages to sign in, create an account and change the password."""
 
-import sqlite3
 from ipaddress import ip_address, ip_network
 
 from flask import Blueprint, abort, current_app, g, redirect, render_template, request, session, url_for
@@ -18,7 +17,9 @@ PASSWORD = "password"
 SIGN_IN_PAGE = "sign_in.html"
 SIGN_UP_PAGE = "sign_up.html"
 PASSWORD_PAGE = "password.html"
-PUBLIC = ("static", "manifest", "worker", "offline", "accounts.sign_in", "accounts.sign_up", "accounts.privacy")
+HOME = "pages.home"
+SIGN_IN = "accounts.sign_in"
+PUBLIC = ("static", "manifest", "worker", "offline", SIGN_IN, "accounts.sign_up", "accounts.privacy")
 CHANGE_PASSWORD = "accounts.change_password"
 ALLOWED_WITH_TEMPORARY = (*PUBLIC, CHANGE_PASSWORD, "accounts.sign_out")
 WRONG = "El nombre o la contraseña no son correctos. Revísalos y vuelve a probar."
@@ -51,7 +52,7 @@ def require_user() -> Response | None:
     if request.endpoint is None:
         return None
     if g.user is None:
-        return None if request.endpoint in PUBLIC else redirect(url_for("accounts.sign_in"))
+        return None if request.endpoint in PUBLIC else redirect(url_for(SIGN_IN))
     if g.user["temporary_until"] and request.endpoint not in ALLOWED_WITH_TEMPORARY:
         return redirect(url_for(CHANGE_PASSWORD))
     return None
@@ -62,7 +63,7 @@ def start_session(user_id: int) -> Response:
     leave()
     session[TOKEN] = store().open_session(user_id)
     session.permanent = True
-    return redirect(url_for("pages.home"))
+    return redirect(url_for(HOME))
 
 
 def leave() -> None:
@@ -119,7 +120,7 @@ def rules() -> dict:
 def sign_in() -> Response | str | tuple[str, int]:
     """Open a session."""
     if request.method == "GET":
-        return redirect(url_for("pages.home")) if g.user else render_template(SIGN_IN_PAGE)
+        return redirect(url_for(HOME)) if g.user else render_template(SIGN_IN_PAGE)
     name, password = typed_name(), request.form[PASSWORD]
     if not may_try(name):
         record("limited")
@@ -135,7 +136,7 @@ def sign_in() -> Response | str | tuple[str, int]:
     return start_session(user["id"])
 
 
-def has_expired(user: sqlite3.Row) -> bool:
+def has_expired(user: dict) -> bool:
     """Tell whether the user did not change the temporary password in time."""
     return user["temporary_until"] is not None and user["temporary_until"] <= store().now()
 
@@ -144,14 +145,14 @@ def has_expired(user: sqlite3.Row) -> bool:
 def sign_out() -> Response:
     """Close the session."""
     leave()
-    return redirect(url_for("accounts.sign_in"))
+    return redirect(url_for(SIGN_IN))
 
 
 @accounts.route("/crear-cuenta", methods=["GET", "POST"])
 def sign_up() -> Response | str | tuple[str, int]:
     """Create an account with an invitation."""
     if request.method == "GET":
-        return redirect(url_for("pages.home")) if g.user else render_template(SIGN_UP_PAGE)
+        return redirect(url_for(HOME)) if g.user else render_template(SIGN_UP_PAGE)
     # It is read aloud or copied from a message, so spaces and dashes may slip in.
     code = "".join(filter(str.isalnum, request.form["code"].lower()))
     name, password = typed_name(), request.form[PASSWORD]

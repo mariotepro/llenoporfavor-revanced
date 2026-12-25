@@ -1,5 +1,5 @@
 {% macro notices() %}
-{% for notice in get_flashed_messages() %}<p class="notice" role="status">{{ notice }}</p>{% endfor %}
+{% for notice in get_flashed_messages() %}<output class="notice">{{ notice }}</output>{% endfor %}
 {% endmacro %}
 
 {% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
@@ -7,19 +7,19 @@
 {% macro big(text) %}<strong class="big{% if text|length > 9 %} long{% endif %}{% if text|length > 13 %} longest{% endif %}">{{ text }}</strong>{% endmacro %}
 
 {% macro entry(link, art, color, title, under, value, below="", is_urgent=False) %}
-<li><a class="entry" href="{{ link }}">
+<a class="entry" href="{{ link }}">
   {{ icon(art, color) }}
   <span class="what"><span>{{ title }}</span><small>{{ under }}</small></span>
   <span class="value{% if is_urgent %} urgent{% endif %}"><b>{{ value }}</b>{% if below %}<small>{{ below }}</small>{% endif %}</span>
-</a></li>
+</a>
 {% endmacro %}
 
 {% macro expense_list(expenses) %}
 <ul class="list">
   {% for e in expenses %}
-  {{ entry(url_for("pages.change_expense", expense_id=e.id), e.icon, e.color, e.work or KINDS[e.kind][0],
+  <li>{{ entry(url_for("pages.change_expense", expense_id=e.id), e.icon, e.color, e.work or KINDS[e.kind][0],
     figures.show_day(e.day) ~ " · " ~ e.vehicle, figures.euros(e.cents) if e.cents else "Sin coste",
-    figures.show(e.km) ~ " km" if e.km else "") }}
+    figures.show(e.km) ~ " km" if e.km else "") }}</li>
   {% endfor %}
 </ul>
 {% endmacro %}
@@ -34,10 +34,10 @@
 {% macro due_list(dues) %}
 <ul class="list">
   {% for due in dues %}
-  {{ entry(url_for("pages.vehicle", vehicle_id=due.vehicle.id), due.vehicle.icon, due.vehicle.color, due.name,
+  <li>{{ entry(url_for("pages.vehicle", vehicle_id=due.vehicle.id), due.vehicle.icon, due.vehicle.color, due.name,
     figures.show_day(due.day) ~ " · " ~ due.vehicle.name,
     "Vencido" if due.left < 0 else "Hoy" if not due.left else due.left ~ (" día" if due.left == 1 else " días"),
-    "" if due.left <= 0 else "falta poco" if due.left < SOON_DAYS else "faltan", due.left < SOON_DAYS) }}
+    "" if due.left <= 0 else "falta poco" if due.left < SOON_DAYS else "faltan", due.left < SOON_DAYS) }}</li>
   {% endfor %}
 </ul>
 {% endmacro %}

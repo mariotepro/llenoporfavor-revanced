@@ -2,7 +2,7 @@
 {% from "parts.html" import csrf, delete_form %}
 {% block title %}{{ name }}{% endblock %}
 {% block back %}{{ url_for("pages.expenses") if saved else url_for("pages.choose_kind", vehicle_id=vehicle.id) }}{% endblock %}
-{% block close %}{% if not saved %}<a class="tool" href="{{ url_for('pages.home') }}" aria-label="Cerrar">{{ icon("close") }}</a>{% endif %}{% endblock %}
+{% block close %}{% if not saved %}<a class="tool" href="{{ url_for('pages.home') }}">{{ icon("close") }}<span class="spoken">Cerrar</span></a>{% endif %}{% endblock %}
 {% block content %}
 {% set unit = "kWh" if kind == "recarga" else "litro" %}
 <div class="vehicle small">{{ icon(vehicle.icon, vehicle.color) }}<b>{{ vehicle.name }}</b></div>

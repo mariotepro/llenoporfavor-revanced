@@ -329,8 +329,9 @@ def test_the_store_refuses_what_the_pages_check(store):
     store.register(code, "eva", "hash")
     with pytest.raises(UnknownInvitation):
         store.register(code, "luis", "hash")
+    another = store.invite()
     with pytest.raises(NameTaken):
-        store.register(store.invite(), "eva", "hash")
+        store.register(another, "eva", "hash")
 
 
 def test_the_database_has_no_secrets(store, admin):

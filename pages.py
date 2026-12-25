@@ -18,6 +18,7 @@ SHOWN_DUES = 3
 EMPTY_PARTS = 3
 YEAR_DAYS = 365
 DUES = {"insurance_due": "Seguro", "inspection_due": "ITV"}
+EXPENSES_PAGE = "pages.expenses"
 VEHICLES_PAGE = "pages.vehicles"
 VEHICLE_FORM = "vehicle_form.html"
 EXPENSE_FORM = "expense_form.html"
@@ -242,7 +243,7 @@ def new_expense(vehicle_id: int, kind: str) -> Response | str | tuple[str, int]:
     if due:
         garage().set_due(g.user["id"], vehicle_id, kind, due)
     flash(" ".join(["Gasto guardado.", *something_useful(values, before)]))
-    return redirect(url_for("pages.expenses"))
+    return redirect(url_for(EXPENSES_PAGE))
 
 
 class Doubt(Mistake):
@@ -293,7 +294,7 @@ def change_expense(expense_id: int) -> Response | str | tuple[str, int]:
     if due:
         garage().set_due(g.user["id"], saved["vehicle_id"], saved["kind"], due)
     flash("Cambios guardados.")
-    return redirect(url_for("pages.expenses"))
+    return redirect(url_for(EXPENSES_PAGE))
 
 
 def expense_form(vehicle: dict, kind: str, values, mistake: Mistake | None = None, saved=None) -> str:
@@ -318,4 +319,4 @@ def delete_expense(expense_id: int) -> Response:
     find(my_expenses(), expense_id)
     garage().delete_expense(g.user["id"], expense_id)
     flash("Gasto borrado.")
-    return redirect(url_for("pages.expenses"))
+    return redirect(url_for(EXPENSES_PAGE))
