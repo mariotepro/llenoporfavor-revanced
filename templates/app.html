@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block scripts %}
+  <script type="application/json" id="catalog">{{ catalog|tojson }}</script>
+  <script src="/static/app.js" type="module"></script>
+{% endblock %}
+{% block body %}
+<svg hidden>{% for symbol in symbols %}{{ symbol }}{% endfor %}</svg>
+<div id="app" data-logo="{{ static_url('logo.svg') }}">
+  <main class="plain">
+    <img src="{{ static_url('logo.svg') }}" alt="" width="130" height="130">
+    <noscript>Activa JavaScript en tu navegador para usar la app.</noscript>
+  </main>
+</div>
+{% endblock %}

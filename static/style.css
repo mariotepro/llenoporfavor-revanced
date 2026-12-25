@@ -1,8 +1,8 @@
 @font-face {
   font-family: Doto;
-  src: url("doto.woff2") format("woff2");
+  src: url("doto.woff2?v=4b55b0a58bf6") format("woff2");
   font-weight: 900;
-  font-display: swap;
+  font-display: optional;
 }
 
 :root {
@@ -16,6 +16,11 @@
 * {
   box-sizing: border-box;
   min-width: 0;
+  scrollbar-width: none;
+}
+
+::-webkit-scrollbar {
+  display: none;
 }
 
 html {
@@ -161,6 +166,11 @@ h2 {
   font-size: 1.05rem;
 }
 
+h3 {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
 a {
   color: inherit;
 }
@@ -193,6 +203,49 @@ small,
 }
 
 .pair .big,
+.entry .detail {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* The white and the blue are those of a real plate. */
+.plate {
+  display: inline-flex;
+  overflow: hidden;
+  max-width: 100%;
+  margin: 0.35rem 0;
+  border: 2px solid #111;
+  border-radius: 0.3rem;
+  outline: 1px solid #fff;
+  background: #fff;
+  color: #111;
+  font: 700 1.15rem/1 "Arial Narrow", "Roboto Condensed", Arial, sans-serif;
+}
+
+.plate .band {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.15rem;
+  padding: 0.15rem 0;
+  background: #039;
+  color: #fff;
+  font-size: 0.7rem;
+}
+
+.plate .band svg {
+  width: 0.8rem;
+  fill: #fc0;
+}
+
+.plate .number {
+  padding: 0.35rem 0.5rem;
+  letter-spacing: 0.06em;
+  overflow-wrap: anywhere;
+}
+
 .vehicle .big {
   font-size: clamp(1.4rem, 9vw, 2.4rem);
 }
@@ -210,6 +263,7 @@ small,
 
 .ends span:first-child,
 .note,
+dt,
 dd {
   overflow-wrap: anywhere;
 }
@@ -237,6 +291,7 @@ dd {
 .top {
   display: flex;
   align-items: center;
+  min-height: 3rem;
   gap: 0.75rem;
 }
 
@@ -244,13 +299,48 @@ dd {
   flex: 1;
 }
 
-.top a {
-  padding: 0.7rem 0;
+.avatar {
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+  background: none;
+  color: #fff;
+  font: 900 1.7rem/1 Doto, monospace;
+}
+
+/* Under the circle that opens it, also on wide screens. */
+.menu {
+  inset: calc(4.75rem + env(safe-area-inset-top)) max(1rem, 50vw - 15rem) auto auto;
+  width: min(18rem, 100vw - 2rem);
+  border: 1px solid var(--line);
+  color: #fff;
+}
+
+.menu:not(:popover-open) {
+  display: none;
+}
+
+.menu b {
+  overflow-wrap: anywhere;
 }
 
 section {
   display: grid;
   gap: 0.5rem;
+}
+
+.results {
+  display: grid;
+  gap: 1rem;
+}
+
+.section .tool,
+header button.tool {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
 }
 
 .card,
@@ -343,9 +433,11 @@ dl div + div {
   height: 4rem;
 }
 
+/* A detail that does not fit next to its name goes below it. */
 dl div {
   display: flex;
-  gap: 1rem;
+  flex-wrap: wrap;
+  gap: 0 1rem;
   justify-content: space-between;
   padding: 0.5rem 0;
 }
@@ -362,34 +454,52 @@ dt {
 dd {
   margin: 0;
   font-weight: 600;
-  text-align: right;
 }
 
-.chips,
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
-  overflow-x: auto;
 }
 
-.chips a,
-.tabs a {
-  flex: none;
-  padding: 0.65rem 1rem;
+.filter {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(4rem, 1fr));
+  gap: 0.5rem;
+}
+
+.tabs a,
+.filter a {
   border: 1px solid var(--line);
   border-radius: 99px;
+  font-size: 0.9rem;
+  text-align: center;
   text-decoration: none;
 }
 
 .tabs a {
   flex: auto;
   padding: 0.65rem 0.6rem;
-  font-size: 0.9rem;
-  text-align: center;
 }
 
-.chips [aria-current],
-.tabs [aria-current] {
+.filter a {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 3.25rem;
+}
+
+.filter .icon {
+  width: 3rem;
+  height: 1.6rem;
+}
+
+.filter [aria-checked="false"] .icon {
+  opacity: 0.5;
+}
+
+.tabs [aria-current],
+.filter [aria-checked="true"] {
   background: #fff;
   color: #000;
   font-weight: 600;
@@ -458,11 +568,75 @@ progress::-moz-progress-bar {
   padding-left: 1.25rem;
 }
 
+/* Photos and what waits to be sent */
+
+.photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.photos:empty {
+  display: none;
+}
+
+/* With photos, the next step is to read them. */
+.button:has(+ .photos:not(:empty)) {
+  background: none;
+  color: #fff;
+}
+
+.photos button {
+  width: 4.5rem;
+  height: 4.5rem;
+  padding: 0;
+  overflow: hidden;
+  border-color: var(--line);
+  border-radius: 0.9rem;
+}
+
+.photos img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.photos .large {
+  width: 100%;
+  height: auto;
+}
+
+/* What it says may have changed. */
+.summary:has(~ details[open]) {
+  display: none;
+}
+
+.waiting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+}
+
+.waiting .what {
+  flex: 1 1 100%;
+}
+
+.waiting small {
+  display: block;
+}
+
+.waiting button {
+  flex: 1;
+}
+
 /* Forms */
 
 form,
 label,
-fieldset {
+fieldset,
+.fields {
   display: grid;
   gap: 1rem;
 }
@@ -509,8 +683,20 @@ textarea {
   color: #fff;
 }
 
+/* Safari gives the dates a width and a height of their own. */
+input[type="date"] {
+  height: 3rem;
+  appearance: none;
+}
+
+::-webkit-date-and-time-value {
+  margin: 0;
+  text-align: left;
+}
+
 button,
 .button {
+  position: relative;
   display: grid;
   place-content: center;
   border: 1px solid #fff;
@@ -527,6 +713,10 @@ button,
 .danger {
   background: none;
   color: #fff;
+}
+
+button:disabled {
+  opacity: 0.6;
 }
 
 .danger {
@@ -583,14 +773,24 @@ button,
   background: #242424;
 }
 
-details,
-summary {
-  min-height: 2.75rem;
+[hidden] {
+  display: none !important;
 }
 
 summary {
-  color: var(--quiet);
-  cursor: pointer;
+  list-style: none;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+details[open] summary {
+  margin-bottom: 1rem;
+}
+
+details > button {
+  margin-top: 1rem;
 }
 
 .problem,
@@ -629,13 +829,10 @@ input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 summary:focus-visible,
-.icons label:has(:focus-visible) {
+.icons label:has(:focus-visible),
+.button:has(:focus-visible) {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
-}
-
-@view-transition {
-  navigation: auto;
 }
 
 ::view-transition-group(root),
@@ -645,8 +842,10 @@ summary:focus-visible,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  @view-transition {
-    navigation: none;
+  ::view-transition-group(root),
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
   }
 
   .notice {

@@ -1,25 +1,292 @@
-"use strict";
+// The app: shows the screen of each address with the copy of the phone, and keeps it up to date.
 
+import { change, keepMine, keepOther, view } from "./copy.js";
+import { h, icon, spoken } from "./dom.js";
+import { chooseKind, editExpense, editVehicle, newExpense, review } from "./editors.js";
+import { chooseVehicle, conflicts, expenses, home, statistics, vehicle, vehicles } from "./screens.js";
+import { currentUser, forgetAll, forgetPhotos, myPhotos, readCopy, updateCopy } from "./store.js";
+import { closeSession, connection, openWithForm, synchronize } from "./sync.js";
+
+const SCREENS = [
+  [/^\/$/, home],
+  [/^\/gastos$/, expenses],
+  [/^\/gastos\/([^/]+)$/, editExpense],
+  [/^\/estadisticas$/, statistics],
+  [/^\/vehiculos$/, vehicles],
+  [/^\/vehiculos\/nuevo$/, editVehicle],
+  [/^\/vehiculos\/([^/]+)$/, vehicle],
+  [/^\/vehiculos\/([^/]+)\/cambiar$/, editVehicle],
+  [/^\/apuntar$/, chooseVehicle],
+  [/^\/apuntar\/([^/]+)$/, chooseKind],
+  [/^\/apuntar\/([^/]+)\/([^/]+)$/, newExpense],
+  [/^\/revisar\/([^/]+)$/, review],
+  [/^\/diferencias$/, conflicts],
+];
+const SECTIONS = [
+  ["/", "home", "Inicio"],
+  ["/gastos", "expenses", "Gastos"],
+  ["/estadisticas", "figures", "Estadísticas"],
+  ["/vehiculos", "vehicles", "Vehículos"],
+];
+const NOTICE_MS = 6500;
+const RETRY_MS = 30_000;
 const MIN_SWIPE = 70;
-// These scroll sideways, or need the finger for something else.
-const NOT_SWIPED = ".chips, .tabs, input, select, textarea";
+// These need the finger for something else.
+const NOT_SWIPED = "input, select, textarea";
+const NEEDS_COVERAGE = "Para esto hace falta cobertura. Prueba otra vez cuando la tengas.";
+const root = document.getElementById("app");
 
-const { worker } = document.currentScript.dataset;
+let copy = null;
+let photos = [];
+let isForm = false;
+let hasChanges = false;
+// There is a new version of the app, which starts in the next page that is loaded.
+let isOld = false;
 
-addEventListener("load", async () => {
-  try {
-    await navigator.serviceWorker?.register(worker);
-  } catch (error) {
-    console.warn("There will be no page without coverage", error);
+/* What the screens can do */
+
+function notify(text) {
+  document.querySelector(".notice")?.remove();
+  const notice = h("output.notice", {}, text);
+  document.body.append(notice);
+  setTimeout(() => notice.remove(), NOTICE_MS);
+}
+
+async function save(changes) {
+  ({ copy } = await updateCopy((latest) => changes.forEach((one) => change(latest, one))));
+  void exchange();
+}
+
+async function settle(conflict, isMine) {
+  ({ copy } = await updateCopy((latest) => (isMine ? keepMine : keepOther)(latest, conflict)));
+  draw();
+  void exchange();
+}
+
+async function discardPhotos(id) {
+  await forgetPhotos(id);
+  await refresh();
+}
+
+async function refresh() {
+  [copy, photos] = await Promise.all([readCopy(), myPhotos()]);
+  draw();
+}
+
+async function go(path, notice) {
+  photos = await myPhotos();
+  open(path);
+  if (notice) {
+    notify(connection.isReachable ? notice : `${notice} Se enviará cuando haya cobertura.`);
   }
+}
+
+const actions = { save, settle, discardPhotos, refresh, go };
+
+/* Account */
+
+async function withCoverage(action) {
+  try {
+    await action();
+  } catch (error) {
+    console.warn("The server does not answer", error);
+    notify(NEEDS_COVERAGE);
+  }
+}
+
+async function leave() {
+  await closeSession();
+  await forgetAll();
+  location.replace("/entrar");
+}
+
+function accountMenu({ name, is_admin: isAdmin }) {
+  const waiting = copy.changes.length + photos.length;
+  const warning = h("p", { hidden: true }, "Hay cosas sin guardar en el servidor. Si sales ahora, se pierden.");
+  const signOut = ({ target }) => {
+    if (waiting && warning.hidden) {
+      warning.hidden = false;
+      target.className = "danger";
+      target.textContent = "Salir y perderlo";
+    } else {
+      void withCoverage(leave);
+    }
+  };
+  const button = (text, click) => h("button.secondary", { type: "button", click }, text);
+  return [
+    h(
+      "button.avatar",
+      { type: "button", popovertarget: "account" },
+      h("span", { "aria-hidden": "true" }, name[0].toUpperCase()),
+      spoken("Tu cuenta"),
+    ),
+    h(
+      "div.card.menu",
+      { id: "account", popover: true },
+      h("b", {}, name),
+      h("a.button.secondary", { href: "/contrasena" }, "Cambiar contraseña"),
+      isAdmin && button("Crear una invitación", () => withCoverage(() => openWithForm("/invitar"))),
+      h("a.button.secondary", { href: "/privacidad" }, "Qué guarda la app"),
+      warning,
+      button("Salir", signOut),
+    ),
+  ];
+}
+
+/* Drawing */
+
+function unsentIcon() {
+  if (connection.isReachable) {
+    return null;
+  }
+  const count = copy.changes.length;
+  const some = count === 1 ? "Hay 1 cambio esperando." : `Hay ${count} cambios esperando.`;
+  const text = `Sin cobertura. Puedes seguir usando la app: lo que cambies se envía solo después. ${count ? some : ""}`;
+  const tap = () => notify(text.trim());
+  return h("button.tool.unsent", { type: "button", click: tap }, icon("unsent"), spoken("Sin cobertura"));
+}
+
+function sectionPage({ title, section, body }) {
+  const isHome = section === "/";
+  const tabs = SECTIONS.map(([href, art, name]) =>
+    h("a", { href, "aria-current": href === section && "page" }, icon(art), h("span", {}, name)),
+  );
+  return [
+    h(
+      "main.section",
+      {},
+      h(
+        "div.top",
+        {},
+        isHome && h("img", { src: root.dataset.logo, alt: "", width: 40, height: 40 }),
+        h("h1", {}, title),
+        unsentIcon(),
+        isHome && accountMenu(copy.user),
+      ),
+      body,
+    ),
+    h(
+      "nav",
+      { "aria-label": "Secciones" },
+      h("a.add", { href: "/apuntar" }, icon("add"), spoken("Apuntar un gasto")),
+      tabs,
+    ),
+  ];
+}
+
+function sheetPage({ title, back, close, body }) {
+  return [
+    h(
+      "header",
+      {},
+      h("a.tool", { href: back }, icon("back"), spoken("Volver")),
+      h("h1", {}, title),
+      unsentIcon(),
+      close && h("a.tool", { href: close }, icon("close"), spoken("Cerrar")),
+    ),
+    h("main.sheet", {}, body),
+  ];
+}
+
+const missing = () => ({
+  title: "Esto ya no está",
+  back: "/",
+  body: h("p", {}, "Puede que lo hayas borrado. Vuelve al inicio y búscalo otra vez."),
 });
 
-let start = null;
-let hasChanges = false;
+function screenOf({ pathname, searchParams }) {
+  const found = SCREENS.find(([pattern]) => pattern.test(pathname));
+  if (!found) {
+    return { title: "Hace falta cobertura", back: "/", body: h("p", {}, NEEDS_COVERAGE) };
+  }
+  const [pattern, screen] = found;
+  const params = pattern.exec(pathname).slice(1);
+  return screen({ ...view(copy), copy, photos, params, query: searchParams, actions }) ?? missing();
+}
+
+function draw() {
+  const screen = screenOf(new URL(location.href));
+  if (screen.goTo) {
+    history.replaceState(null, "", screen.goTo);
+    draw();
+    return;
+  }
+  isForm = Boolean(screen.isForm);
+  hasChanges = false;
+  document.title = screen.title;
+  const page = screen.section ? sectionPage(screen) : sheetPage(screen);
+  root.replaceChildren(...h("div", {}, page).childNodes);
+}
+
+function show() {
+  document.querySelector(".notice")?.remove();
+  if (document.startViewTransition) {
+    document.startViewTransition(draw);
+  } else {
+    draw();
+  }
+}
+
+function open(path, isReplacing = false) {
+  if (isOld) {
+    location.assign(path);
+    return;
+  }
+  history[isReplacing ? "replaceState" : "pushState"](null, "", path);
+  if (isReplacing) {
+    draw();
+    return;
+  }
+  show();
+  scrollTo(0, 0);
+}
+
+/* Keeping it up to date */
+
+const isWriting = () => isForm || Boolean(document.activeElement?.matches("input, textarea, select"));
+
+async function exchange() {
+  const wasReachable = connection.isReachable;
+  const hasNews = await synchronize();
+  if (hasNews) {
+    copy = await readCopy();
+  }
+  // Nothing moves under the fingers of whoever is writing.
+  if (copy && (hasNews || wasReachable !== connection.isReachable) && !isWriting()) {
+    draw();
+  }
+}
+
+function comeBack() {
+  if (document.visibilityState === "visible") {
+    void exchange();
+  }
+}
+
+function lose() {
+  connection.isReachable = false;
+  if (copy && !isWriting()) {
+    draw();
+  }
+}
+
+/* Touching */
+
+document.addEventListener("click", (event) => {
+  const link = event.target.closest("a[href]");
+  const isOther = event.ctrlKey || event.metaKey || event.shiftKey;
+  if (!link || isOther || !SCREENS.some(([pattern]) => pattern.test(link.pathname))) {
+    return;
+  }
+  event.preventDefault();
+  open(link.getAttribute("href"), "replace" in link.dataset);
+});
 
 document.addEventListener("input", () => {
   hasChanges = true;
 });
+
+let start = null;
 
 document.addEventListener(
   "touchstart",
@@ -50,4 +317,46 @@ function previous() {
 
 function next() {
   return document.querySelector("nav [aria-current]")?.nextElementSibling;
+}
+
+/* Start */
+
+function explainStart(text) {
+  root.replaceChildren(
+    h("main.plain", {}, h("h1", {}, "No podemos abrir la app"), h("p", {}, text), h("a.button", { href: "" }, "Probar otra vez")),
+  );
+}
+
+async function begin() {
+  navigator.serviceWorker?.addEventListener("controllerchange", () => {
+    isOld = true;
+  });
+  // Without this, some browsers delete what is kept when they need room.
+  void navigator.storage?.persist?.();
+  if (currentUser()) {
+    [copy, photos] = await Promise.all([readCopy(), myPhotos()]);
+  }
+  if (copy) {
+    draw();
+  }
+  const isFirst = !copy;
+  await exchange();
+  if (isFirst && copy) {
+    photos = await myPhotos();
+    draw();
+  } else if (!copy) {
+    explainStart("La primera vez hace falta cobertura. Comprueba tu conexión y prueba otra vez.");
+  }
+  addEventListener("popstate", show);
+  addEventListener("online", exchange);
+  addEventListener("offline", lose);
+  document.addEventListener("visibilitychange", comeBack);
+  setInterval(() => !connection.isReachable && comeBack(), RETRY_MS);
+}
+
+try {
+  await begin();
+} catch (error) {
+  console.warn("The app does not start", error);
+  explainStart("Este navegador no nos deja guardar datos. Sal del modo privado y prueba otra vez.");
 }

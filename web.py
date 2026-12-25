@@ -1,12 +1,13 @@
 """Website of Lleno, por favor."""
 
 import hashlib
+import io
 import logging
 import os
 from pathlib import Path
 
 import waitress
-from flask import Flask, render_template, url_for
+from flask import Flask, Request, render_template, request, url_for
 from flask_wtf import CSRFProtect
 from flask_wtf.csrf import CSRFError
 from werkzeug.exceptions import HTTPException, InternalServerError, NotFound, RequestEntityTooLarge
@@ -14,24 +15,26 @@ from werkzeug.wrappers import Response
 
 from accounts import accounts
 from garage import Garage
-from icons import icon
-from pages import pages
+from icons import ART, symbol
+from pages import READ_PAGE, SYNC_PAGE, pages
+from reader import Reader
 from store import SESSION_LASTS, Store
 
 # A test checks that compose.yaml installs this same version.
-VERSION = "0.2"
+VERSION = "0.5"
 PORT = 8000
 THREADS = 8
 STATIC_FOLDER = Path(__file__).parent / "static"
-# Without a limit, anyone could fill the memory. Photos will have their own limit.
+# Without a limit, anyone could fill the memory. Only the photos and the changes of a phone need more.
 MAX_BODY_BYTES = 64 * 1024
-# The server reads the whole body before the app can explain that it is too big. From this size on it hangs up
-# instead, before it needs the disk, which is read-only.
-MAX_SERVER_BODY_BYTES = 512 * 1024
+MAX_PHOTOS_BYTES = 3 * 1024 * 1024
+MAX_BYTES = {READ_PAGE: MAX_PHOTOS_BYTES, SYNC_PAGE: 1024 * 1024}
+# The server reads the whole body before the app can explain that it is too big. From this size on it hangs up instead.
+MAX_SERVER_BODY_BYTES = MAX_PHOTOS_BYTES + MAX_BODY_BYTES
 # Browsers only load what comes from the app itself.
 SECURITY_HEADERS = {
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; "
-    "connect-src 'self'; img-src 'self'; manifest-src 'self'; "
+    "connect-src 'self'; img-src 'self' blob:; manifest-src 'self'; "
     "form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
     "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
     "X-Content-Type-Options": "nosniff",
@@ -62,19 +65,37 @@ def show_error(error: HTTPException) -> tuple[str, int]:
 def protect(response: Response) -> Response:
     """Add the security headers, and keep the pages out of every cache."""
     response.headers.update(SECURITY_HEADERS)
-    if response.mimetype == "text/html":
+    if response.mimetype in ("text/html", "application/json"):
         response.headers["Cache-Control"] = "no-store"
+    elif request.endpoint == "static" and request.args.get("v") == fingerprint(request.view_args["filename"]):
+        # Asking again for the font on each page would show the numbers late. A new version has another address.
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     return response
 
 
-def create_app(store: Store, secret_key: str) -> Flask:
-    """Create the website on top of the data. The key signs the cookies."""
+class InMemory(Request):
+    """Request that keeps the photos in memory, because the disk is read-only and they are never stored."""
+
+    def _get_file_stream(self, *_args, **_kwargs) -> io.BytesIO:
+        return io.BytesIO()
+
+
+def limit_body() -> None:
+    """Accept more where photos or many changes are sent."""
+    request.max_content_length = MAX_BYTES.get(request.endpoint, MAX_BODY_BYTES)
+
+
+def create_app(store: Store, secret_key: str, reader: Reader | None = None) -> Flask:
+    """Create the website on top of the data. The key signs the cookies. Without a reader there are no photos."""
     app = Flask(__name__)
+    app.request_class = InMemory
+    # The kinds of expense and of vehicle are shown in the order they are written.
+    app.jinja_env.policies["json.dumps_kwargs"] = {"sort_keys": False}
     app.config.update(
         STORE=store,
         GARAGE=Garage(store),
+        READER=reader,
         SECRET_KEY=secret_key,
-        MAX_CONTENT_LENGTH=MAX_BODY_BYTES,
         # The prefix makes browsers reject the cookies that other websites of the same domain could set.
         SESSION_COOKIE_NAME="__Host-lleno",
         SESSION_COOKIE_SECURE=True,
@@ -83,15 +104,18 @@ def create_app(store: Store, secret_key: str) -> Flask:
         # The form tokens last as long as the session, so a page left open keeps working.
         WTF_CSRF_TIME_LIMIT=None,
     )
+    # Before anything reads the form.
+    app.before_request(limit_body)
     # First, so that a form from another website does not even reach the accounts.
     CSRFProtect(app)
     app.register_blueprint(accounts)
     app.register_blueprint(pages)
-    app.add_template_global(icon)
+    app.add_template_global([symbol(name) for name in ART], "symbols")
     versions = {path.name: fingerprint(path.name) for path in STATIC_FOLDER.iterdir()}
-    # When any file changes, the browsers install the worker again and it keeps the new ones.
-    files_version = hashlib.sha256("".join(sorted(versions.values())).encode()).hexdigest()[:12]
-    app.add_template_global(files_version, "files_version")
+    # When anything that the phones keep may change, they download it again.
+    kept = "".join([VERSION, str(reader is not None), *sorted(versions.values())])
+    files_version = hashlib.sha256(kept.encode()).hexdigest()[:12]
+    app.config["FILES_VERSION"] = files_version
 
     @app.template_global()
     def static_url(filename: str) -> str:
@@ -106,10 +130,6 @@ def create_app(store: Store, secret_key: str) -> Flask:
         # It has to be outside the static folder to watch over the whole app.
         return app.send_static_file("sw.js")
 
-    @app.get("/sin-cobertura")
-    def offline() -> str:
-        return render_template("offline.html")
-
     app.register_error_handler(HTTPException, show_error)
     app.after_request(protect)
     return app
@@ -118,12 +138,16 @@ def create_app(store: Store, secret_key: str) -> Flask:
 def main() -> None:
     """Serve the website until the container stops."""
     logging.basicConfig(level=logging.INFO)
+    claude_key = os.environ.get("ANTHROPIC_API_KEY")
+    reader = Reader(claude_key) if claude_key else None
     waitress.serve(
-        create_app(Store(os.environ["LLENO_DB"]), os.environ["LLENO_KEY"]),
+        create_app(Store(os.environ["LLENO_DB"]), os.environ["LLENO_KEY"], reader),
         port=PORT,
         threads=THREADS,
         ident=None,
         max_request_body_size=MAX_SERVER_BODY_BYTES,
+        # From this size on it would use the disk, which is read-only.
+        inbuf_overflow=MAX_SERVER_BODY_BYTES + 1,
         # The last address is the one that the proxy has seen. The previous ones are written by anyone.
         trusted_proxy="*",
         trusted_proxy_count=1,

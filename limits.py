@@ -12,9 +12,10 @@ MAX_REMEMBERED = 10_000
 class Limiter:
     """Allows each one to do something a number of times in the last minutes. It is kept in memory only."""
 
-    def __init__(self, limit: int):
-        """Set how many times are allowed."""
+    def __init__(self, limit: int, minutes: int = WINDOW_MINUTES):
+        """Set how many times are allowed, and in how long."""
         self.limit = limit
+        self.seconds = minutes * 60
         self.done: deque[tuple[float, str]] = deque(maxlen=MAX_REMEMBERED)
         self.lock = Lock()
 
@@ -23,7 +24,7 @@ class Limiter:
         # Unlike the time of day, this clock never goes back.
         now = time.monotonic()
         with self.lock:
-            while self.done and self.done[0][0] <= now - WINDOW_MINUTES * 60:
+            while self.done and self.done[0][0] <= now - self.seconds:
                 self.done.popleft()
             if sum(name == who for _, name in self.done) >= self.limit:
                 return False

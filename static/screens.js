@@ -1,0 +1,438 @@
+// Screens that show what is saved. Each one returns its title, what it contains and how to leave it.
+
+import { catalog, groupOf, nameOf } from "./catalog.js";
+import { inServer } from "./copy.js";
+import { h, icon } from "./dom.js";
+import {
+  addUp,
+  chart,
+  consumption,
+  daysLeft,
+  euros,
+  matches,
+  per100Km,
+  show,
+  showDay,
+  showMonth,
+  today,
+  total,
+  versusLastMonth,
+} from "./figures.js";
+import {
+  bars,
+  big,
+  dotChart,
+  dueList,
+  duesOf,
+  expenseList,
+  link,
+  plate,
+  searchBox,
+  SOON_DAYS,
+  titleOf,
+  vehicleFilter,
+  when,
+} from "./parts.js";
+
+const SHOWN_AT_START = 4;
+const SHOWN_DUES = 3;
+const YEAR_DAYS = 365;
+const TOPICS = { combustible: "Combustible", mantenimiento: "Mantenimiento", seguro: "Seguro" };
+const NO_EXPENSES = "Todavía no hay ninguno. Pulsa el + para apuntar el primero.";
+
+const card = (...children) => h("div.card", {}, children);
+const upkeep = (expenses) => expenses.filter((e) => groupOf(e.kind) === "upkeep");
+const urgent = (left) => (left < SOON_DAYS ? "small.urgent" : "small");
+
+/* Start */
+
+function waitingPhotos(photos, { discardPhotos }) {
+  const rows = photos.map(({ id, name, at, photos: { length } }) => {
+    const day = new Date(at).toLocaleDateString("es", { day: "numeric", month: "short" });
+    const discard = ({ target }) => {
+      if (target.matches(".danger")) {
+        discardPhotos(id);
+      }
+      target.className = "danger";
+      target.textContent = "Sí, descartar";
+    };
+    return h(
+      "li.waiting",
+      {},
+      h("span.what", {}, h("span", {}, length === 1 ? "1 foto" : `${length} fotos`), h("small", {}, `${day} · ${name}`)),
+      h("a.button", { href: `/revisar/${id}` }, "Revisar"),
+      h("button.secondary", { type: "button", click: discard }, "Descartar"),
+    );
+  });
+  return rows.length > 0 && h("section", {}, h("h2", {}, "Por revisar"), h("ul.list", {}, rows));
+}
+
+function conflictCard(count) {
+  const text = count === 1 ? "Un dato es distinto" : `${count} datos son distintos`;
+  return (
+    count > 0 &&
+    card(
+      h("h2", {}, "Elige con qué te quedas"),
+      h("p", {}, `${text} en este móvil y en el servidor. No hemos cambiado nada.`),
+      h("a.button", { href: "/diferencias" }, "Ver y elegir"),
+    )
+  );
+}
+
+function spending(expenses) {
+  const month = today().slice(0, 7);
+  const versus = versusLastMonth(expenses);
+  return card(
+    h("p", {}, "Este mes llevas"),
+    big(euros(total(expenses.filter((e) => e.day.startsWith(month))))),
+    versus && h("p", {}, h("b", {}, versus[0]), ` que en ${versus[1]} a estas alturas`),
+    dotChart(chart(expenses)),
+  );
+}
+
+export function home({ vehicles, expenses, photos, copy, actions }) {
+  const dues = duesOf(vehicles).slice(0, SHOWN_DUES);
+  const first = card(
+    h("h2", {}, `Hola, ${copy.user.name}`),
+    h("p", {}, "Añade tu primer vehículo para empezar a apuntar gastos."),
+    h("a.button", { href: "/vehiculos/nuevo" }, "Añadir vehículo"),
+  );
+  const summary = [
+    spending(expenses),
+    dues.length > 0 && [h("h2", {}, "Lo próximo"), dueList(dues)],
+    h("h2", {}, "Últimos gastos"),
+    expenses.length ? expenseList(expenses.slice(0, SHOWN_AT_START), vehicles) : h("p", {}, NO_EXPENSES),
+  ];
+  return {
+    title: "Lleno, por favor",
+    section: "/",
+    body: [
+      conflictCard(copy.changes.filter((change) => change.problem).length),
+      waitingPhotos(photos, actions),
+      vehicles.length ? summary : first,
+    ],
+  };
+}
+
+/* Expenses */
+
+function switchedOn(vehicles, query) {
+  const asked = new Set(query.getAll("vehiculo"));
+  const on = vehicles.map((v) => v.code).filter((code) => asked.has(code));
+  return new Set(on.length ? on : vehicles.map((v) => v.code));
+}
+
+function address(path, codes, others = {}) {
+  const query = new URLSearchParams([...Object.entries(others), ...codes.map((code) => ["vehiculo", code])]).toString();
+  return query ? `${path}?${query}` : path;
+}
+
+function byMonth(expenses, vehicles, text) {
+  const months = [...new Set(expenses.map((e) => e.day.slice(0, 7)))];
+  return months.map((month) => {
+    const some = expenses.filter((e) => e.day.startsWith(month));
+    const title = h("h2.ends", {}, h("span", {}, showMonth(month)), h("span", {}, euros(total(some))));
+    return h("section", {}, title, expenseList(some, vehicles, text));
+  });
+}
+
+function found(expenses, vehicles, text, isFiltered) {
+  if (!expenses.length) {
+    return [h("p", {}, isFiltered ? "No hay gastos que coincidan. Prueba con otra palabra u otro vehículo." : NO_EXPENSES)];
+  }
+  const count = `${expenses.length} ${expenses.length === 1 ? "gasto" : "gastos"}`;
+  return [h("p.ends.quiet", {}, h("span", {}, count), h("b", {}, euros(total(expenses)))), ...byMonth(expenses, vehicles, text)];
+}
+
+const textOf = (e) => [nameOf(e.kind), e.work, e.place, e.note].join("\n");
+
+// What was searched stays while the vehicles are switched on and off.
+let wanted = "";
+
+export function expenses({ vehicles, expenses: all, query }) {
+  const on = switchedOn(vehicles, query);
+  const names = new Map(vehicles.map((v) => [v.code, v.name]));
+  const results = h("div.results");
+  const search = () => {
+    const text = wanted.trim();
+    const some = all.filter((e) => on.has(e.vehicle) && matches(`${textOf(e)}\n${names.get(e.vehicle)}`, text));
+    results.replaceChildren(...found(some, vehicles, text, text || on.size < vehicles.length));
+  };
+  const type = (text) => {
+    wanted = text;
+    search();
+  };
+  search();
+  return {
+    title: "Gastos",
+    section: "/gastos",
+    body: [
+      searchBox("Buscar gastos", "Pieza, sitio o tipo de gasto", wanted, type),
+      vehicleFilter(vehicles, on, (codes) => address("/gastos", codes)),
+      results,
+    ],
+  };
+}
+
+/* Statistics */
+
+function fuelFigures(expenses, vehicles) {
+  const fills = expenses.filter((e) => e.kind === "repostaje");
+  const measured = fills.filter((e) => e.hundredths);
+  const hundredths = measured.reduce((sum, e) => sum + e.hundredths, 0);
+  const trips = vehicles.flatMap((v) => consumption(fills.filter((e) => e.vehicle === v.code)));
+  const used = per100Km(trips);
+  // Cents for each hundredth of a liter are euros for each liter.
+  const liter = hundredths ? show(Math.round((total(measured) * 1000) / hundredths), 3) : "–";
+  return [
+    h(
+      "div.pair",
+      {},
+      card(big(used ?? "–"), h("small", {}, "litros cada 100\u00a0km")),
+      card(big(liter), h("small", {}, "€ por litro, de media")),
+    ),
+    !used && h("p.quiet", {}, "Para saber cuánto gastas, apunta dos depósitos llenos con sus kilómetros."),
+    card(h("h2", {}, "Gasto en combustible"), dotChart(chart(fills))),
+    fills.length > 0 && [h("h2", {}, "Repostajes"), expenseList(fills, vehicles)],
+  ];
+}
+
+function workFigures(expenses, vehicles, on) {
+  const work = upkeep(expenses);
+  const name = (code) => vehicles.find((v) => v.code === code).name;
+  return [
+    card(h("p", {}, "En total"), big(euros(total(work)))),
+    work.length > 0 && [
+      card(h("h2", {}, "Por tipo"), bars(addUp(work, "kind"), nameOf)),
+      on.size > 1 && card(h("h2", {}, "Por vehículo"), bars(addUp(work, "vehicle"), name)),
+      h("h2", {}, "Historial"),
+      expenseList(work, vehicles),
+    ],
+  ];
+}
+
+function insuranceFigures(expenses, vehicles) {
+  const receipts = expenses.filter((e) => e.kind === "seguro");
+  const lastYear = receipts.filter((e) => daysLeft(e.day) > -YEAR_DAYS);
+  return [
+    card(h("p", {}, "Últimos 12 meses"), big(euros(total(lastYear)))),
+    receipts.length > 0 && [h("h2", {}, "Recibos"), expenseList(receipts, vehicles)],
+  ];
+}
+
+const FIGURES = { combustible: fuelFigures, mantenimiento: workFigures, seguro: insuranceFigures };
+
+export function statistics({ vehicles, expenses: all, query }) {
+  const on = switchedOn(vehicles, query);
+  const topic = Object.hasOwn(TOPICS, query.get("ver") ?? "") ? query.get("ver") : "combustible";
+  const only = on.size < vehicles.length ? [...on] : [];
+  const tabs = Object.entries(TOPICS).map(([key, name]) => {
+    const href = address("/estadisticas", only, { ver: key });
+    return h("a", { href, "aria-current": key === topic && "true", "data-replace": true }, name);
+  });
+  return {
+    title: "Estadísticas",
+    section: "/estadisticas",
+    body: [
+      h("p.tabs", {}, tabs),
+      vehicleFilter(vehicles, on, (codes) => address("/estadisticas", codes, { ver: topic })),
+      FIGURES[topic](
+        all.filter((e) => on.has(e.vehicle)),
+        vehicles,
+        on,
+      ),
+    ],
+  };
+}
+
+/* Vehicles */
+
+function vehicleCard(v) {
+  const [due] = duesOf([v]);
+  return h(
+    "a.card.vehicle",
+    { href: `/vehiculos/${v.code}` },
+    icon(v.icon, v.color),
+    h(
+      "span",
+      {},
+      h("b", {}, v.name),
+      v.plate && plate(v.plate),
+      v.last_km > 0 && h("small", {}, `${show(v.last_km)} km`),
+      due && h(urgent(due.left), {}, `${due.name}: ${when(due.left)}`),
+    ),
+  );
+}
+
+export function vehicles({ vehicles: mine }) {
+  return {
+    title: "Vehículos",
+    section: "/vehiculos",
+    body: [
+      mine.length ? mine.map(vehicleCard) : h("p", {}, "Todavía no has añadido ninguno."),
+      link("/vehiculos/nuevo", "Añadir vehículo"),
+    ],
+  };
+}
+
+function dueCard(name, day, ...details) {
+  const left = day && daysLeft(day);
+  const text = day ? h("p", {}, showDay(day), h("br"), h(urgent(left), {}, when(left))) : h("small", {}, "Sin fecha");
+  return card(h("h2", {}, name), text, details.filter(Boolean).map((detail) => h("small", {}, detail)));
+}
+
+function searchableHistory(history, vehicles) {
+  const results = h("div.results");
+  const search = (text) => {
+    const some = history.filter((e) => matches(textOf(e), text));
+    results.replaceChildren(
+      some.length ? expenseList(some, vehicles, text) : quiet("No hay mantenimientos que coincidan. Prueba con otra palabra."),
+    );
+  };
+  search("");
+  return [searchBox("Buscar en el historial", "Pieza, trabajo o sitio", "", search), results];
+}
+
+const quiet = (text) => h("p.quiet", {}, text);
+
+export function vehicle({ vehicles: mine, expenses: all, params: [code] }) {
+  const v = mine.find((one) => one.code === code);
+  if (!v) {
+    return null;
+  }
+  const own = all.filter((e) => e.vehicle === code);
+  const history = upkeep(own);
+  const parts = v.parts.map(([part, detail]) => h("div", {}, h("dt", {}, part), h("dd", {}, detail)));
+  return {
+    title: v.name,
+    back: "/vehiculos",
+    body: [
+      h(
+        "div.vehicle",
+        {},
+        icon(v.icon, v.color),
+        h(
+          "span",
+          {},
+          v.last_km > 0 && big(show(v.last_km)),
+          h("small", {}, [v.last_km > 0 && "km", v.fuel].filter(Boolean).join(" · ")),
+          v.plate && plate(v.plate),
+        ),
+      ),
+      h(
+        "div.pair",
+        {},
+        dueCard("Seguro", v.insurance_due, v.insurer, v.policy && `Póliza ${v.policy}`),
+        dueCard("ITV", v.inspection_due),
+      ),
+      h("a.button", { href: `/apuntar/${code}` }, "Apuntar gasto"),
+      h("h2", {}, "Historial"),
+      history.length
+        ? searchableHistory(history, mine)
+        : quiet("Aquí verás los mantenimientos que apuntes, con sus kilómetros."),
+      h("h2", {}, "Ficha"),
+      parts.length ? h("dl.card", {}, parts) : quiet("Guarda aquí el aceite, las bombillas o la referencia de un repuesto."),
+      v.notes && [h("h2", {}, "Notas"), h("p.card.note", {}, v.notes)],
+      h("p.ends", {}, h("span", {}, "Total gastado"), h("b", {}, euros(total(own)))),
+      link(address("/gastos", mine.length > 1 ? [code] : []), "Ver todos sus gastos"),
+      link(`/vehiculos/${code}/cambiar`, "Cambiar datos"),
+    ],
+  };
+}
+
+export function chooseVehicle({ vehicles: mine }) {
+  const tiles = mine.map((v) => h("a.card", { href: `/apuntar/${v.code}` }, icon(v.icon, v.color), h("b", {}, v.name)));
+  return mine.length
+    ? { title: "¿De qué vehículo?", back: "/", body: h("div.tiles", {}, tiles) }
+    : { goTo: "/vehiculos/nuevo" };
+}
+
+/* The same changed in two places */
+
+const amount = (value) => (value === null ? "" : euros(value));
+const count = (value) => (value === null ? "" : show(value));
+const date = (value) => (value ? showDay(value) : "");
+const same = (value) => value;
+const FIELDS = {
+  name: ["Nombre", same],
+  icon: ["Dibujo", (value) => catalog.vehicles[value]],
+  color: ["Color", (value) => catalog.colors[value][0]],
+  plate: ["Matrícula", same],
+  fuel: ["Combustible", same],
+  inspection_due: ["La ITV vence el", date],
+  insurance_due: ["El seguro vence el", date],
+  insurer: ["Aseguradora", same],
+  policy: ["Póliza", same],
+  parts: ["Ficha", (pairs) => pairs.map((pair) => pair.join(": ")).join("\n")],
+  notes: ["Notas", same],
+  kind: ["Tipo de gasto", nameOf],
+  day: ["Fecha", date],
+  cents: ["Importe", amount],
+  km: ["Kilómetros", count],
+  hundredths: ["Litros", (value) => (value === null ? "" : show(value, 2))],
+  price: ["€ por litro", (value) => (value === null ? "" : show(value, 3))],
+  is_full: ["Depósito lleno", (value) => (value ? "Sí" : "No")],
+  work: ["Qué se ha hecho", same],
+  place: ["Sitio", same],
+  note: ["Nota", same],
+};
+
+function differences(mine, other) {
+  const texts = Object.entries(FIELDS)
+    .filter(([field]) => field in mine)
+    .map(([field, [name, write]]) => [name, write(mine[field]), write(other[field])]);
+  return texts
+    .filter(([, here, there]) => here !== there)
+    .map(([name, here, there]) =>
+      h(
+        "div",
+        {},
+        h("h3", {}, name),
+        h("p.note", {}, h("small", {}, "En este móvil: "), here || "vacío"),
+        h("p.note", {}, h("small", {}, "En el servidor: "), there || "vacío"),
+      ),
+    );
+}
+
+function explain(change, other, hasVehicle) {
+  if (change.problem === "wrong") {
+    return ["El servidor no ha aceptado este dato. Ábrelo y cámbialo, o descártalo.", null, "Descartar"];
+  }
+  if (!hasVehicle) {
+    return ["Has borrado su vehículo en otro móvil, así que ya no se puede guardar.", null, "Descartar"];
+  }
+  if (!change.value) {
+    return ["Lo borraste en este móvil, pero antes había cambiado en otro.", "Borrarlo", "No borrarlo"];
+  }
+  if (!other) {
+    return ["Lo cambiaste en este móvil, pero está borrado en otro.", "Guardarlo", "Borrarlo"];
+  }
+  return ["Lo has cambiado en dos móviles.", "Guardar lo de este móvil", "Guardar lo del servidor"];
+}
+
+function conflict(change, { copy, vehicles: mine, actions }) {
+  const other = inServer(copy, change);
+  const { type, code, value } = change;
+  const record = value ?? other;
+  const isVehicle = type === "vehicle";
+  const hasVehicle = isVehicle || mine.some((v) => v.code === record.vehicle);
+  const [text, keep, leave] = explain(change, other, hasVehicle);
+  return card(
+    h("h2", {}, isVehicle ? record.name : `${titleOf(record)} · ${showDay(record.day)}`),
+    h("p", {}, text),
+    value && other && differences(value, other),
+    keep && h("button", { type: "button", click: () => actions.settle(change, true) }, keep),
+    change.problem === "wrong" && value && link(isVehicle ? `/vehiculos/${code}/cambiar` : `/gastos/${code}`, "Abrir"),
+    h("button.secondary", { type: "button", click: () => actions.settle(change, false) }, leave),
+  );
+}
+
+export function conflicts(context) {
+  const waiting = context.copy.changes.filter((change) => change.problem);
+  const cards = waiting.map((change) => conflict(change, context));
+  return {
+    title: "Elige con qué te quedas",
+    back: "/",
+    body: cards.length ? cards : h("p", {}, "Ya está todo igual en todas partes."),
+  };
+}

@@ -2,10 +2,12 @@
 
 from ipaddress import ip_address, ip_network
 
-from flask import Blueprint, abort, current_app, g, redirect, render_template, request, session, url_for
+from flask import Blueprint, abort, current_app, g, make_response, redirect, render_template, request, session, url_for
+from flask_wtf.csrf import generate_csrf
 from werkzeug.wrappers import Response
 
 from limits import WINDOW_MINUTES, Limiter
+from pages import APP, FOR_THE_APP
 from passwords import MAX_LENGTH, MIN_LENGTH, NAME, NAME_ADVICE, hash_password, is_right, problem_with
 from store import ACCESS_KEPT, DAY, INVITATION_LASTS, SESSION_UNUSED, NameTaken, Store, UnknownInvitation
 
@@ -19,7 +21,7 @@ SIGN_UP_PAGE = "sign_up.html"
 PASSWORD_PAGE = "password.html"
 HOME = "pages.home"
 SIGN_IN = "accounts.sign_in"
-PUBLIC = ("static", "manifest", "worker", "offline", SIGN_IN, "accounts.sign_up", "accounts.privacy")
+PUBLIC = ("static", "manifest", "worker", APP, SIGN_IN, "accounts.sign_up", "accounts.privacy")
 CHANGE_PASSWORD = "accounts.change_password"
 ALLOWED_WITH_TEMPORARY = (*PUBLIC, CHANGE_PASSWORD, "accounts.sign_out")
 WRONG = "El nombre o la contraseña no son correctos. Revísalos y vuelve a probar."
@@ -52,10 +54,17 @@ def require_user() -> Response | None:
     if request.endpoint is None:
         return None
     if g.user is None:
-        return None if request.endpoint in PUBLIC else redirect(url_for(SIGN_IN))
+        return None if request.endpoint in PUBLIC else send_to(SIGN_IN)
     if g.user["temporary_until"] and request.endpoint not in ALLOWED_WITH_TEMPORARY:
-        return redirect(url_for(CHANGE_PASSWORD))
+        return send_to(CHANGE_PASSWORD)
     return None
+
+
+def send_to(page: str) -> Response:
+    """Go to another page, or tell the app that it has to go there."""
+    if request.endpoint in FOR_THE_APP:
+        return make_response({"go_to": url_for(page)}, 401)
+    return redirect(url_for(page))
 
 
 def start_session(user_id: int) -> Response:
@@ -63,6 +72,8 @@ def start_session(user_id: int) -> Response:
     leave()
     session[TOKEN] = store().open_session(user_id)
     session.permanent = True
+    # Every answer sends the cookie again. With the code already in it, those that arrive at once are all the same.
+    generate_csrf()
     return redirect(url_for(HOME))
 
 
@@ -119,7 +130,7 @@ def rules() -> dict:
 @accounts.route("/entrar", methods=["GET", "POST"])
 def sign_in() -> Response | str | tuple[str, int]:
     """Open a session."""
-    if request.method == "GET":
+    if request.method != "POST":
         return redirect(url_for(HOME)) if g.user else render_template(SIGN_IN_PAGE)
     name, password = typed_name(), request.form[PASSWORD]
     if not may_try(name):
@@ -151,7 +162,7 @@ def sign_out() -> Response:
 @accounts.route("/crear-cuenta", methods=["GET", "POST"])
 def sign_up() -> Response | str | tuple[str, int]:
     """Create an account with an invitation."""
-    if request.method == "GET":
+    if request.method != "POST":
         return redirect(url_for(HOME)) if g.user else render_template(SIGN_UP_PAGE)
     # It is read aloud or copied from a message, so spaces and dashes may slip in.
     code = "".join(filter(str.isalnum, request.form["code"].lower()))
@@ -179,7 +190,7 @@ def sign_up() -> Response | str | tuple[str, int]:
 @accounts.route("/contrasena", methods=["GET", "POST"])
 def change_password() -> Response | str | tuple[str, int]:
     """Change the password, which closes the sessions of the other devices."""
-    if request.method == "GET":
+    if request.method != "POST":
         return render_template(PASSWORD_PAGE)
     current, new = request.form["current"], request.form[PASSWORD]
     if not may_try(g.user["name"]):
@@ -194,12 +205,6 @@ def change_password() -> Response | str | tuple[str, int]:
     store().change_password(g.user["id"], hash_password(new))
     record("password", g.user["id"])
     return start_session(g.user["id"])
-
-
-@accounts.get("/cuenta")
-def account() -> str:
-    """Show what can be done with the account."""
-    return render_template("account.html")
 
 
 @accounts.post("/invitar")

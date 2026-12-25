@@ -38,6 +38,14 @@ def test_static_files_change_address_with_their_content(client):
     assert all(web.fingerprint(name) == version for name, version in links)
 
 
+def test_the_font_is_not_asked_for_again(client):
+    address = re.search(r'preload" href="([^"]+)"', client.get("/entrar").text)[1]
+    assert address.removeprefix("/static/") in (web.STATIC_FOLDER / "style.css").read_text()
+    assert "immutable" in client.get(address).headers["Cache-Control"]
+    assert "immutable" not in client.get("/static/doto.woff2?v=other").headers["Cache-Control"]
+    assert "immutable" not in client.get("/sw.js?v=1").headers["Cache-Control"]
+
+
 def test_the_icons_of_the_manifest_exist(client):
     manifest = json.loads(client.get("/manifest.json").data)
     assert manifest["icons"]
@@ -88,6 +96,7 @@ def test_running_the_file_serves_the_website(monkeypatch, tmp_path):
             "threads": web.THREADS,
             "ident": None,
             "max_request_body_size": web.MAX_SERVER_BODY_BYTES,
+            "inbuf_overflow": web.MAX_SERVER_BODY_BYTES + 1,
             "trusted_proxy": "*",
             "trusted_proxy_count": 1,
             "trusted_proxy_headers": {"x-forwarded-for"},
@@ -104,12 +113,12 @@ def test_the_app_does_not_start_without_its_settings(monkeypatch, tmp_path, miss
         web.main()
 
 
-def test_the_worker_changes_with_the_files(client):
-    link = re.search(r'data-worker="(/sw\.js\?v=\w{12})"', client.get("/entrar").text)[1]
-    assert client.get(link).mimetype == "text/javascript"
+def test_the_phones_know_when_the_files_change(app, signed_in):
+    assert signed_in.get("/sesion").json["files"] == app.config["FILES_VERSION"]
+    assert signed_in.get("/sw.js?v=1").mimetype == "text/javascript"
 
 
-def test_the_files_without_coverage_exist(client):
-    files = re.search(r"FILES = \[(.+)\]", client.get("/sw.js").text)[1].replace("OFFLINE_PAGE", '"/sin-cobertura"')
-    for path in json.loads(f"[{files}]"):
-        assert client.get(path).status_code == 200
+def test_the_worker_keeps_every_module(client):
+    listed = re.search(r"MODULES = \[(.+?)\]", client.get("/sw.js").text, re.DOTALL)[1]
+    modules = {path.stem for path in web.STATIC_FOLDER.glob("*.js")} - {"sw"}
+    assert set(re.findall(r'"(\w+)"', listed)) == modules
