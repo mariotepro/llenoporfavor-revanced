@@ -77,13 +77,13 @@
 <small>Euros al mes. Cada punto son unos {{ chart.dot }}&nbsp;€.</small>
 {% endmacro %}
 
-{% macro vehicle_filter(endpoint, vehicles, chosen, extra={}) %}
-{% if vehicles|length > 1 %}
+{% macro vehicle_filter(endpoint, switches, extra={}) %}
+{% if switches|length > 1 %}
 <div class="filter">
-  <a href="{{ url_for(endpoint, **extra) }}" {% if chosen is none %}aria-current="true"{% endif %}>Todos</a>
-  {% for v in vehicles %}<a href="{{ url_for(endpoint, vehiculo=v.id, **extra) }}" {% if chosen == v.id %}aria-current="true"{% endif %}>{{ icon(v.icon, v.color) }}<span class="spoken">{{ v.name }}</span></a>{% endfor %}
+  {% for v in switches %}<a href="{{ url_for(endpoint, vehiculo=v.after, **extra) }}" role="switch" aria-checked="{{ 'true' if v.is_on else 'false' }}">{{ icon(v.icon, v.color) }}<span class="spoken">{{ v.name }}</span></a>{% endfor %}
 </div>
-{% for v in vehicles if v.id == chosen %}<b>{{ v.name }}</b>{% endfor %}
+{% set on = switches|selectattr("is_on")|map(attribute="name")|list %}
+{% if on|length < switches|length %}<p class="note">Solo {{ on|join(", ") }}</p>{% endif %}
 {% endif %}
 {% endmacro %}
 

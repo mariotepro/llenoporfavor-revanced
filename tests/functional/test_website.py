@@ -208,6 +208,7 @@ def test_long_details_do_not_cover_their_names(phone):
     phone.get_by_label("Dato 2").fill("n" * 80)
     phone.get_by_label("Valor 2").fill("v" * 80)
     phone.get_by_role("button", name="Guardar vehículo").click()
+    expect(phone.locator("dt")).to_have_count(2)
     for name, detail in zip(phone.locator("dt").all(), phone.locator("dd").all(), strict=True):
         above, below = name.bounding_box(), detail.bounding_box()
         assert above["y"] + above["height"] <= below["y"]
@@ -221,12 +222,18 @@ def test_choosing_a_vehicle_takes_one_tap(phone):
         phone.get_by_role("button", name="Guardar vehículo").click()
     for path in ("/gastos", "/estadisticas"):
         phone.goto(path)
+        expect(phone.locator(".filter a")).to_have_count(6)
         for choice in phone.locator(".filter a").all():
             box = choice.bounding_box()
             assert box["x"] >= 0, path
             assert box["x"] + box["width"] <= 320, path
-        phone.locator(".filter").get_by_role("link", name="Passat").click()
-        expect(phone.locator(".filter [aria-current]")).to_have_text("Passat")
+        passat = phone.get_by_role("switch", name="Passat")
+        expect(passat).to_be_checked()
+        passat.click()
+        expect(passat).not_to_be_checked()
+        expect(phone.get_by_role("switch", checked=True)).to_have_count(5)
+        passat.click()
+        expect(phone.get_by_role("switch", checked=True)).to_have_count(6)
         assert phone.evaluate("document.documentElement.scrollWidth") == 320
 
 

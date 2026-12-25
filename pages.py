@@ -53,9 +53,25 @@ def my_expenses() -> list:
     return garage().expenses(g.user["id"])
 
 
-def of_vehicle(expenses: list, vehicle_id: int | None) -> list:
-    """Return the expenses of a vehicle, or all of them."""
-    return [e for e in expenses if vehicle_id is None or e["vehicle_id"] == vehicle_id]
+def of_vehicles(expenses: list, ids: set[int]) -> list:
+    """Return the expenses of some vehicles."""
+    return [e for e in expenses if e["vehicle_id"] in ids]
+
+
+def switched_on(vehicles: list[dict]) -> set[int]:
+    """Return the vehicles of the address. Without any there would be nothing to see, so it means all of them."""
+    mine = {v["id"] for v in vehicles}
+    return mine & set(request.args.getlist("vehiculo", type=int)) or mine
+
+
+def switches(vehicles: list[dict], on: set[int]) -> list[dict]:
+    """Return each vehicle with what would be on after touching it."""
+    return [{**v, "is_on": v["id"] in on, "after": in_address(vehicles, on ^ {v["id"]})} for v in vehicles]
+
+
+def in_address(vehicles: list[dict], on: set[int]) -> list[int]:
+    """Return the vehicles to write in an address, which are none when all are on."""
+    return [] if len(on) == len(vehicles) else sorted(on)
 
 
 def upkeep(expenses: list) -> list:
@@ -108,13 +124,19 @@ def home() -> str:
 @pages.get("/gastos")
 def expenses() -> str:
     """Show the expenses by month, all of them or those that match."""
-    chosen, wanted = request.args.get("vehiculo", type=int), request.args.get("q", "").strip()
-    found = [e for e in of_vehicle(my_expenses(), chosen) if wanted.casefold() in words(e)]
+    mine, wanted = my_vehicles(), request.args.get("q", "").strip()
+    on = switched_on(mine)
+    found = [e for e in of_vehicles(my_expenses(), on) if wanted.casefold() in words(e)]
     months = {}
     for expense in found:
         months.setdefault(expense["day"][:7], []).append(expense)
     return render_template(
-        "expenses.html", vehicles=my_vehicles(), chosen=chosen, wanted=wanted, found=found, months=months
+        "expenses.html",
+        switches=switches(mine, on),
+        only=in_address(mine, on),
+        wanted=wanted,
+        found=found,
+        months=months,
     )
 
 
@@ -127,17 +149,18 @@ def words(expense) -> str:
 @pages.get("/estadisticas")
 def statistics() -> str:
     """Show what the fuel, the work or the insurance have cost."""
-    vehicles, chosen = my_vehicles(), request.args.get("vehiculo", type=int)
-    expenses = of_vehicle(my_expenses(), chosen)
+    vehicles = my_vehicles()
+    on = switched_on(vehicles)
+    expenses = of_vehicles(my_expenses(), on)
     fills = [e for e in expenses if e["kind"] == "repostaje"]
     measured = [e for e in fills if e["hundredths"]]
     liters = sum(e["hundredths"] for e in measured)
-    trips = [trip for v in vehicles for trip in figures.consumption(of_vehicle(fills, v["id"]))]
+    trips = [trip for v in vehicles for trip in figures.consumption(of_vehicles(fills, {v["id"]}))]
     receipts = [e for e in expenses if e["kind"] == "seguro"]
     return render_template(
         "statistics.html",
-        vehicles=vehicles,
-        chosen=chosen,
+        switches=switches(vehicles, on),
+        only=in_address(vehicles, on),
         topic=request.args.get("ver", "combustible"),
         fills=fills,
         chart=figures.chart(fills),
@@ -161,7 +184,7 @@ def vehicles() -> str:
 def vehicle(vehicle_id: int) -> str:
     """Show what is known of a vehicle."""
     chosen = find(my_vehicles(), vehicle_id)
-    mine = of_vehicle(my_expenses(), vehicle_id)
+    mine = of_vehicles(my_expenses(), {vehicle_id})
     return render_template("vehicle.html", vehicle=chosen, history=upkeep(mine), spent=figures.total(mine))
 
 
@@ -246,7 +269,7 @@ def new_expense(vehicle_id: int, kind: str) -> Response | str | tuple[str, int]:
     if request.form.get("kind", kind) != kind:
         # The kind was wrong and the new one has other fields, so they have to be seen before saving.
         return review(vehicle_id)
-    before = of_vehicle(my_expenses(), vehicle_id)
+    before = of_vehicles(my_expenses(), {vehicle_id})
     try:
         values, due = checked_expense(kind, before)
         form_id = forms.text(request.form, "form_id", "Formulario")
@@ -280,7 +303,7 @@ def review(vehicle_id: int) -> str:
             failure = str(reason)
     if values["kind"] not in KINDS:
         abort(404)
-    look, problem = to_check(values, of_vehicle(my_expenses(), vehicle_id))
+    look, problem = to_check(values, of_vehicles(my_expenses(), {vehicle_id}))
     look |= {"kind"} if failure else set()
     return expense_form(chosen, values["kind"], values, Mistake(failure or problem), look=look)
 
@@ -341,7 +364,7 @@ def change_expense(expense_id: int) -> Response | str | tuple[str, int]:
     chosen = find(my_vehicles(), saved["vehicle_id"])
     if request.method != "POST":
         return expense_form(chosen, saved["kind"], forms.written(saved), saved=saved)
-    others = [e for e in of_vehicle(all_mine, saved["vehicle_id"]) if e["id"] != expense_id]
+    others = [e for e in of_vehicles(all_mine, {saved["vehicle_id"]}) if e["id"] != expense_id]
     try:
         values, due = checked_expense(saved["kind"], others)
     except Mistake as mistake:

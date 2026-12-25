@@ -1,8 +1,8 @@
 @font-face {
   font-family: Doto;
-  src: url("doto.woff2") format("woff2");
+  src: url("doto.woff2?v=4b55b0a58bf6") format("woff2");
   font-weight: 900;
-  font-display: swap;
+  font-display: block;
 }
 
 :root {
@@ -431,8 +431,12 @@ dd {
   height: 1.6rem;
 }
 
+.filter [aria-checked="false"] .icon {
+  opacity: 0.5;
+}
+
 .tabs [aria-current],
-.filter [aria-current] {
+.filter [aria-checked="true"] {
   background: #fff;
   color: #000;
   font-weight: 600;

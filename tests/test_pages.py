@@ -251,7 +251,26 @@ def test_find_expenses(signed_in, car, add):
     assert "1 gasto<" in signed_in.get("/gastos?q=autopista ñ").text
     assert "2 gastos" in signed_in.get(f"/gastos?q=passat&vehiculo={car}").text
     assert "No hay gastos que coincidan" in signed_in.get("/gastos?q=nada").text
-    assert "No hay gastos que coincidan" in signed_in.get("/gastos?vehiculo=99").text
+    # A vehicle that is not there any more does not leave the page empty.
+    assert "2 gastos" in signed_in.get("/gastos?vehiculo=99").text
+
+
+def test_switch_the_vehicles_on_and_off(signed_in, garage, admin, add):
+    assert 'role="switch"' not in signed_in.get("/gastos").text
+    for name in ("Moto", "Scooter"):
+        signed_in.send("/vehiculos/nuevo", **{**CAR, "name": name})
+    add("peaje")
+    car, moto, scooter = (v["id"] for v in garage.vehicles(admin))
+    everything = signed_in.get("/gastos").text
+    assert everything.count('aria-checked="true"') == 3
+    assert f'href="/gastos?vehiculo={moto}&amp;vehiculo={scooter}"' in everything
+    some = signed_in.get(f"/gastos?vehiculo={moto}&vehiculo={scooter}").text
+    assert "Solo Moto, Scooter" in some
+    assert "No hay gastos que coincidan" in some
+    assert f'name="vehiculo" value="{scooter}"' in some
+    assert some.count('href="/gastos" role="switch"') == 1
+    assert signed_in.get(f"/gastos?vehiculo={car}").text.count('href="/gastos" role="switch"') == 1
+    assert f"vehiculo={moto}" in signed_in.get(f"/estadisticas?ver=seguro&vehiculo={moto}").text
 
 
 def test_statistics(signed_in, garage, admin, add):

@@ -8,6 +8,7 @@
   <link rel="icon" href="{{ static_url('logo.svg') }}" type="image/svg+xml">
   <link rel="apple-touch-icon" href="{{ static_url('icon.png') }}">
   <link rel="manifest" href="{{ url_for('manifest') }}">
+  <link rel="preload" href="{{ static_url('doto.woff2') }}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ static_url('style.css') }}">
   <script src="{{ static_url('pending.js') }}" defer></script>
   <script src="{{ static_url('app.js') }}" data-worker="{{ url_for('worker', v=files_version) }}" defer></script>

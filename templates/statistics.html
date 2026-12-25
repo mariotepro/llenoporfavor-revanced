@@ -3,18 +3,17 @@
 {% block title %}Estadísticas{% endblock %}
 {% block content %}
 <h1>Estadísticas</h1>
-{% set filter = {} if chosen is none else {"vehiculo": chosen} %}
 <p class="tabs">
   {% for key, name in [("combustible", "Combustible"), ("mantenimiento", "Mantenimiento"), ("seguro", "Seguro")] %}
-  <a href="{{ url_for('pages.statistics', ver=key, **filter) }}" {% if topic == key %}aria-current="true"{% endif %}>{{ name }}</a>
+  <a href="{{ url_for('pages.statistics', ver=key, vehiculo=only) }}" {% if topic == key %}aria-current="true"{% endif %}>{{ name }}</a>
   {% endfor %}
 </p>
-{{ vehicle_filter("pages.statistics", vehicles, chosen, {"ver": topic}) }}
+{{ vehicle_filter("pages.statistics", switches, {"ver": topic}) }}
 {% if topic == "mantenimiento" %}
 <div class="card"><p>En total</p>{{ big(figures.euros(figures.total(work))) }}</div>
 {% if work %}
 <div class="card"><h2>Por tipo</h2>{{ bars(figures.add_up(work, "kind"), KINDS) }}</div>
-{% if chosen is none %}<div class="card"><h2>Por vehículo</h2>{{ bars(figures.add_up(work, "vehicle")) }}</div>{% endif %}
+{% if switches|selectattr("is_on")|list|length > 1 %}<div class="card"><h2>Por vehículo</h2>{{ bars(figures.add_up(work, "vehicle")) }}</div>{% endif %}
 <h2>Historial</h2>
 {{ expense_list(work) }}
 {% endif %}

@@ -5,9 +5,9 @@
 <h1>Gastos</h1>
 <form role="search">
   <input type="search" name="q" value="{{ wanted }}" placeholder="Buscar por sitio, nota o tipo" aria-label="Buscar gastos" enterkeyhint="search">
-  {% if chosen is not none %}<input type="hidden" name="vehiculo" value="{{ chosen }}">{% endif %}
+  {% for id in only %}<input type="hidden" name="vehiculo" value="{{ id }}">{% endfor %}
 </form>
-{{ vehicle_filter("pages.expenses", vehicles, chosen, {"q": wanted} if wanted else {}) }}
+{{ vehicle_filter("pages.expenses", switches, {"q": wanted} if wanted else {}) }}
 {% if found %}
 <p class="ends quiet"><span>{{ found|length }} {{ "gasto" if found|length == 1 else "gastos" }}</span><b>{{ figures.euros(figures.total(found)) }}</b></p>
 {% for month, expenses in months.items() %}
@@ -16,7 +16,7 @@
   {{ expense_list(expenses) }}
 </section>
 {% endfor %}
-{% elif wanted or chosen is not none %}
+{% elif wanted or only %}
 <p>No hay gastos que coincidan. Prueba con otra palabra u otro vehículo.</p>
 {% else %}
 <p>Todavía no hay ninguno. Pulsa el + para apuntar el primero.</p>

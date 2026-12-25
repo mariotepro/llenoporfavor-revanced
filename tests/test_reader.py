@@ -163,6 +163,8 @@ def test_without_a_key_the_expenses_are_written_by_hand(store, admin, claude):
     browser.send("/vehiculos/nuevo", name="Passat", icon="berlina", color="rojo", fuel="Diésel")
     page = browser.get("/apuntar/1").text
     assert "Hacer o elegir fotos" not in page
+    assert "Todavía no podemos leer fotos" in page
+    assert "Anthropic" not in browser.get("/privacidad").text
     assert "Repostaje" in page
     answer = browser.send("/apuntar/1/revisar", "/", photos=(io.BytesIO(PHOTO), "foto.jpg"))
     assert pages.NO_READER in answer.text

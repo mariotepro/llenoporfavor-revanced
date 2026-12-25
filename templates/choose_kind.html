@@ -15,8 +15,13 @@
   <button hidden>Leer las fotos</button>
   <small>Las fotos se envían a Anthropic, la empresa de Claude, para leerlas.</small>
 </form>
-<h2>A mano</h2>
+{% else %}
+<div class="card">
+  <h2>Con fotos</h2>
+  <p>Todavía no podemos leer fotos. De momento, apunta el gasto a mano.</p>
+</div>
 {% endif %}
+<h2>A mano</h2>
 <div class="tiles">
   {% for key, (name, _) in KINDS.items() %}
   <a class="card" href="{{ url_for('pages.new_expense', vehicle_id=vehicle.id, kind=key) }}">{{ icon(key) }}<b>{{ name }}</b></a>
