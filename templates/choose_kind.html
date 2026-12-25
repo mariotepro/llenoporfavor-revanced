@@ -1,9 +1,22 @@
 {% extends "sheet.html" %}
+{% from "parts.html" import csrf, photo_input %}
 {% block title %}¿Qué quieres apuntar?{% endblock %}
 {% block back %}{{ url_for("pages.choose_vehicle") }}{% endblock %}
 {% block close %}<a class="tool" href="{{ url_for('pages.home') }}">{{ icon("close") }}<span class="spoken">Cerrar</span></a>{% endblock %}
 {% block content %}
 <div class="vehicle small">{{ icon(vehicle.icon, vehicle.color) }}<b>{{ vehicle.name }}</b></div>
+{% if can_read %}
+<form method="post" enctype="multipart/form-data" action="{{ url_for('pages.review', vehicle_id=vehicle.id) }}" class="card" data-read data-vehicle="{{ vehicle.id }}" data-name="{{ vehicle.name }}">
+  {{ csrf() }}
+  <input type="hidden" name="form_id" value="{{ form_id }}">
+  <h2>Con fotos</h2>
+  <p>Haz una foto del ticket o la factura. Puedes añadir el surtidor y el cuentakilómetros, hasta {{ MAX_PHOTOS }} fotos.</p>
+  {{ photo_input() }}
+  <button hidden>Leer las fotos</button>
+  <small>Las fotos se envían a Anthropic, la empresa de Claude, para leerlas. <a href="{{ url_for('accounts.privacy') }}">Qué guarda la app</a></small>
+</form>
+<h2>A mano</h2>
+{% endif %}
 <div class="tiles">
   {% for key, (name, _) in KINDS.items() %}
   <a class="card" href="{{ url_for('pages.new_expense', vehicle_id=vehicle.id, kind=key) }}"><b>{{ name }}</b></a>

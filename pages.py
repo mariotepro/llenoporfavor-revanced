@@ -11,6 +11,8 @@ import forms
 from forms import DUE, KINDS, UPKEEP, Mistake
 from garage import Garage
 from icons import COLORS, VEHICLES
+from limits import Limiter
+from reader import JPEG_START, MAX_PHOTOS, MINUTES_IN_DAY, READINGS_EACH_DAY, CannotRead, to_check
 
 SOON_DAYS = 30
 SHOWN_AT_START = 4
@@ -22,6 +24,11 @@ EXPENSES_PAGE = "pages.expenses"
 VEHICLES_PAGE = "pages.vehicles"
 VEHICLE_FORM = "vehicle_form.html"
 EXPENSE_FORM = "expense_form.html"
+REVIEW_PAGE = "pages.review"
+NO_READER = "Todavía no podemos leer fotos. Escribe los datos."
+NOT_PHOTOS = f"No podemos abrir esas fotos. Elige {MAX_PHOTOS} como mucho, o escribe los datos."
+NOT_READ = "No hemos podido leer las fotos. Escribe los datos, o vuelve atrás y prueba otra vez."
+TOO_MANY_READ = "Hoy ya has leído muchas fotos. Escribe los datos, o vuelve a probar mañana."
 
 pages = Blueprint("pages", __name__)
 
@@ -74,9 +81,12 @@ def days_left(day: str) -> int:
 
 @pages.record_once
 def add_tools(state) -> None:
-    """Let the pages write numbers and days. The macros only see what is global."""
+    """Let the pages write numbers and days, and count the photos. The macros only see what is global."""
+    config = state.app.config
     tools = {"figures": figures, "KINDS": KINDS, "SOON_DAYS": SOON_DAYS, "days_left": days_left}
+    tools |= {"MAX_PHOTOS": MAX_PHOTOS, "can_read": config["READER"] is not None}
     state.app.jinja_env.globals.update(tools)
+    config["READINGS"] = Limiter(READINGS_EACH_DAY, MINUTES_IN_DAY)
 
 
 @pages.get("/")
@@ -158,7 +168,7 @@ def vehicle(vehicle_id: int) -> str:
 @pages.route("/vehiculos/nuevo", methods=["GET", "POST"])
 def new_vehicle() -> Response | str | tuple[str, int]:
     """Add a vehicle."""
-    if request.method == "GET":
+    if request.method != "POST":
         return vehicle_form({"icon": "utilitario", "color": "rojo", "fuel": "Gasolina"}, [])
     try:
         vehicle_id = garage().save_vehicle(g.user["id"], forms.vehicle(request.form))
@@ -172,7 +182,7 @@ def new_vehicle() -> Response | str | tuple[str, int]:
 def change_vehicle(vehicle_id: int) -> Response | str | tuple[str, int]:
     """Change the data of a vehicle."""
     chosen = find(my_vehicles(), vehicle_id)
-    if request.method == "GET":
+    if request.method != "POST":
         km = "" if chosen["km"] is None else figures.show(chosen["km"])
         return vehicle_form({**chosen, "km": km}, chosen["parts"], vehicle=chosen)
     try:
@@ -221,7 +231,7 @@ def choose_vehicle() -> Response | str:
 @pages.get("/apuntar/<int:vehicle_id>")
 def choose_kind(vehicle_id: int) -> str:
     """Ask which kind of expense it is."""
-    return render_template("choose_kind.html", vehicle=find(my_vehicles(), vehicle_id))
+    return render_template("choose_kind.html", vehicle=find(my_vehicles(), vehicle_id), form_id=new_form_id())
 
 
 @pages.route("/apuntar/<int:vehicle_id>/<kind>", methods=["GET", "POST"])
@@ -230,9 +240,12 @@ def new_expense(vehicle_id: int, kind: str) -> Response | str | tuple[str, int]:
     chosen = find(my_vehicles(), vehicle_id)
     if kind not in KINDS:
         abort(404)
-    if request.method == "GET":
-        values = {"day": figures.today().isoformat(), "is_full": True, "form_id": secrets.token_urlsafe(16)}
+    if request.method != "POST":
+        values = {"day": figures.today().isoformat(), "is_full": True, "form_id": new_form_id()}
         return expense_form(chosen, kind, values)
+    if request.form.get("kind", kind) != kind:
+        # The kind was wrong and the new one has other fields, so they have to be seen before saving.
+        return review(vehicle_id)
     before = of_vehicle(my_expenses(), vehicle_id)
     try:
         values, due = checked_expense(kind, before)
@@ -243,7 +256,50 @@ def new_expense(vehicle_id: int, kind: str) -> Response | str | tuple[str, int]:
     if due:
         garage().set_due(g.user["id"], vehicle_id, kind, due)
     flash(" ".join(["Gasto guardado.", *something_useful(values, before)]))
-    return redirect(url_for(EXPENSES_PAGE))
+    # The phone keeps the expense until it sees here that it has been saved.
+    return redirect(url_for(EXPENSES_PAGE, guardado=form_id))
+
+
+def new_form_id() -> str:
+    """Return a code that nobody has used."""
+    return secrets.token_urlsafe(16)
+
+
+@pages.post("/apuntar/<int:vehicle_id>/revisar")
+def review(vehicle_id: int) -> str:
+    """Show what the photos say, or what the phone kept without coverage, to be confirmed. It saves nothing."""
+    chosen = find(my_vehicles(), vehicle_id)
+    values = {"kind": "repostaje", **request.form.to_dict()}
+    failure = ""
+    if "photos" in request.files:
+        # No photo shows it, and it is the usual.
+        values["is_full"] = True
+        try:
+            values |= read_photos(chosen)
+        except CannotRead as reason:
+            failure = str(reason)
+    if values["kind"] not in KINDS:
+        abort(404)
+    look, problem = to_check(values, of_vehicle(my_expenses(), vehicle_id))
+    look |= {"kind"} if failure else set()
+    return expense_form(chosen, values["kind"], values, Mistake(failure or problem), look=look)
+
+
+def read_photos(vehicle: dict) -> dict:
+    """Return what the photos of the form say."""
+    reader = current_app.config["READER"]
+    if reader is None:
+        raise CannotRead(NO_READER)
+    photos = [photo.read() for photo in request.files.getlist("photos")]
+    if len(photos) > MAX_PHOTOS or not all(photo.startswith(JPEG_START) for photo in photos):
+        raise CannotRead(NOT_PHOTOS)
+    if not current_app.config["READINGS"].allow(str(g.user["id"])):
+        raise CannotRead(TOO_MANY_READ)
+    try:
+        return reader.read(photos, vehicle)
+    except CannotRead as reason:
+        current_app.logger.warning("Photos not read: %s", reason)
+        raise CannotRead(NOT_READ) from reason
 
 
 class Doubt(Mistake):
@@ -283,7 +339,7 @@ def change_expense(expense_id: int) -> Response | str | tuple[str, int]:
     all_mine = my_expenses()
     saved = find(all_mine, expense_id)
     chosen = find(my_vehicles(), saved["vehicle_id"])
-    if request.method == "GET":
+    if request.method != "POST":
         return expense_form(chosen, saved["kind"], forms.written(saved), saved=saved)
     others = [e for e in of_vehicle(all_mine, saved["vehicle_id"]) if e["id"] != expense_id]
     try:
@@ -297,8 +353,8 @@ def change_expense(expense_id: int) -> Response | str | tuple[str, int]:
     return redirect(url_for(EXPENSES_PAGE))
 
 
-def expense_form(vehicle: dict, kind: str, values, mistake: Mistake | None = None, saved=None) -> str:
-    """Show the form of an expense."""
+def expense_form(vehicle: dict, kind: str, values, mistake: Mistake | None = None, saved=None, look=None) -> str:
+    """Show the form of an expense, or only the fields to look at with a summary of the rest."""
     return render_template(
         EXPENSE_FORM,
         vehicle=vehicle,
@@ -310,6 +366,7 @@ def expense_form(vehicle: dict, kind: str, values, mistake: Mistake | None = Non
         problem=str(mistake or ""),
         is_doubt=isinstance(mistake, Doubt),
         saved=saved,
+        look=look,
     )
 
 

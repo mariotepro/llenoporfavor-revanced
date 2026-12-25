@@ -346,3 +346,7 @@ def test_the_privacy_page_names_all_that_is_stored(app, store):
     with closing(sqlite3.connect(store.path)) as db:
         tables = {name for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
     assert tables == {"users", "sessions", "invitations", "accesses", "vehicles", "expenses"}
+
+
+def test_asking_only_for_the_headers_sends_no_form(client):
+    assert client.head("/entrar", base_url="https://localhost").status_code == 200

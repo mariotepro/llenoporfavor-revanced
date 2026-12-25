@@ -2,7 +2,7 @@
 
 Una app web para el móvil con los gastos de tus vehículos: repostajes, mantenimiento, seguro e ITV. Es la segunda versión de un proyecto de fin de curso de 2015.
 
-Por ahora se pueden guardar los vehículos con su ficha, apuntar gastos a mano y ver estadísticas. Para entrar hace falta una cuenta, que se crea con invitación. Leer los tickets con la cámara y apuntar sin cobertura llegarán después.
+Se pueden guardar los vehículos con su ficha, apuntar gastos con fotos o a mano y ver estadísticas. Claude lee las fotos, y nada se guarda hasta que lo confirmas. Sin cobertura, los gastos y las fotos esperan en el móvil. Para entrar hace falta una cuenta, que se crea con invitación.
 
 ## Desarrollo
 
@@ -15,13 +15,13 @@ python passwords.py tu-nombre
 python web.py
 ```
 
-La app queda en <http://localhost:8000>. `passwords.py` enseña la contraseña temporal con la que entrar.
+La app queda en <http://localhost:8000>. `passwords.py` enseña la contraseña temporal con la que entrar. Para leer fotos hace falta también `ANTHROPIC_API_KEY`, una clave de la API de Claude. Las pruebas no la usan: hablan con un servidor simulado.
 
 Las dependencias se cambian en los ficheros `.in` y se fijan con `uv pip compile --generate-hashes --python-version 3.13 --no-header requirements.in -o requirements.txt`, y lo mismo con `requirements-dev`.
 
 ## Despliegue
 
-1. Copia `compose.yaml` en el servidor. A su lado, crea un fichero `.env` con permisos `600` y dos valores: `LLENO_REGISTRY`, el registro de imágenes, y `LLENO_KEY`, la clave que firma las cookies. Crea la clave con `openssl rand -hex 32`. Si la cambias, todos tendrán que volver a entrar.
+1. Copia `compose.yaml` en el servidor. A su lado, crea un fichero `.env` con permisos `600` y dos valores: `LLENO_REGISTRY`, el registro de imágenes, y `LLENO_KEY`, la clave que firma las cookies. Crea la clave con `openssl rand -hex 32`. Si la cambias, todos tendrán que volver a entrar. Para leer fotos añade `ANTHROPIC_API_KEY`, una clave de la [API de Claude](https://platform.claude.com) con un límite de gasto al mes. Sin ella la app funciona, pero solo se apunta a mano.
 2. Arranca la app con `docker compose up -d`.
 3. Pon delante un proxy con HTTPS, porque sin él no se puede entrar. El proxy tiene que añadir la dirección del visitante al final de `X-Forwarded-For`. La app solo admite conexiones desde el propio servidor. Si el proxy está en otro sitio, cambia `127.0.0.1` en `compose.yaml` por una dirección a la que solo llegue el proxy.
 4. Crea el administrador con `docker compose exec llenoporfavor python passwords.py su-nombre`. Verás una contraseña temporal una sola vez; la app pide cambiarla al entrar.

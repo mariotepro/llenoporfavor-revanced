@@ -1,11 +1,14 @@
 {% extends "section.html" %}
-{% from "parts.html" import big, dot_chart, due_list, expense_list %}
+{% from "parts.html" import big, csrf, dot_chart, due_list, expense_list, pending_list %}
 {% block content %}
 <div class="top">
   <img src="{{ static_url('logo.svg') }}" alt="" width="40" height="40">
   <h1>Lleno, por favor</h1>
   <a href="{{ url_for('accounts.account') }}">Tu cuenta</a>
 </div>
+<form method="post" enctype="multipart/form-data" data-send="{{ url_for('pages.review', vehicle_id=0) }}" hidden>{{ csrf() }}<input type="file" name="photos" multiple></form>
+{{ pending_list() }}
+<div data-vehicles="{{ vehicles|map(attribute='name')|list|tojson|forceescape }}" data-ids="{{ vehicles|map(attribute='id')|list|tojson }}" hidden></div>
 {% if not vehicles %}
 <div class="card">
   <h2>Hola, {{ g.user.name }}</h2>

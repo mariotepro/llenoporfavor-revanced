@@ -1,5 +1,6 @@
 """Use cases in a browser, with the whole app running."""
 
+import base64
 import http.client
 import os
 import re
@@ -10,8 +11,10 @@ import time
 from pathlib import Path
 
 import pytest
+from conftest import Claude
 from playwright.sync_api import expect, sync_playwright
 
+import figures
 import web
 
 ROOT = Path(__file__).parents[2]
@@ -31,9 +34,25 @@ def wait_until_open(port):
 
 
 @pytest.fixture
-def settings(tmp_path):
+def claude():
+    """Claude that never leaves this computer."""
+    fake = Claude()
+    fake.said["day"] = figures.today().isoformat()
+    yield fake
+    fake.server.shutdown()
+    fake.server.server_close()
+
+
+@pytest.fixture
+def settings(tmp_path, claude):
     """Settings of an app with its own database."""
-    return {**os.environ, "LLENO_DB": str(tmp_path / "lleno.db"), "LLENO_KEY": "only for the tests"}
+    return {
+        **os.environ,
+        "LLENO_DB": str(tmp_path / "lleno.db"),
+        "LLENO_KEY": "only for the tests",
+        "ANTHROPIC_API_KEY": "fake key",
+        "ANTHROPIC_BASE_URL": claude.address,
+    }
 
 
 @pytest.fixture
@@ -214,6 +233,149 @@ def test_without_coverage_the_app_explains_it(browser, address):
     expect(page.get_by_role("heading", name="No hay cobertura")).to_be_visible()
     assert page.evaluate("document.querySelector('img').naturalWidth") > 0
     context.close()
+
+
+@pytest.fixture
+def photo(browser):
+    """Big photo, like those of a phone."""
+    page = browser.new_page()
+    encoded = page.evaluate(
+        """() => {
+            const canvas = Object.assign(document.createElement("canvas"), {width: 4000, height: 3000});
+            canvas.getContext("2d").fillRect(0, 0, 2000, 3000);
+            return canvas.toDataURL("image/png").split(",")[1];
+        }"""
+    )
+    page.close()
+    return {"name": "foto.png", "mimeType": "image/png", "buffer": base64.b64decode(encoded)}
+
+
+def open_photos(phone):
+    """Go to the page where the photos are chosen."""
+    phone.goto("/")
+    phone.get_by_role("link", name="Apuntar un gasto").click()
+    phone.get_by_role("link", name="Passat").first.click()
+
+
+def test_read_the_pump_and_the_odometer(phone, photo, claude):
+    claude.said["km"] = ""
+    open_photos(phone)
+    phone.get_by_label("Hacer o elegir fotos").set_input_files([photo, photo])
+    phone.get_by_label("Hacer o elegir fotos").set_input_files(photo)
+    phone.get_by_role("button", name="Quitar foto 3").click()
+    expect(phone.get_by_role("button", name="Quitar foto")).to_have_count(2)
+    phone.get_by_role("button", name="Leer las fotos").click()
+    expect(phone.get_by_role("heading", name="¿Está bien?")).to_be_visible()
+    assert len(claude.asked[0]["messages"][0]["content"]) == 3
+    expect(phone.get_by_text("74,74")).to_be_visible()
+    phone.get_by_role("button", name="Ampliar foto 1").click()
+    assert phone.evaluate("document.querySelector('.photos .large img').naturalWidth") == 1800
+    assert phone.evaluate("document.documentElement.scrollWidth") == 320
+    phone.get_by_label("Kilómetros").fill("213.716")
+    phone.get_by_role("button", name="Guardar gasto").click()
+    expect(phone.get_by_role("status")).to_contain_text("Gasto guardado.")
+    expect(phone).to_have_url(re.compile("/gastos$"))
+    expect(phone.get_by_role("link", name="Repostaje")).to_contain_text("213.716 km")
+    phone.goto("/")
+    expect(phone.get_by_role("heading", name="Últimos gastos")).to_be_visible()
+    expect(phone.get_by_role("heading", name="Por revisar")).to_be_hidden()
+
+
+def test_the_wrong_kind_is_changed_before_saving(phone, photo):
+    open_photos(phone)
+    phone.get_by_label("Hacer o elegir fotos").set_input_files(photo)
+    phone.get_by_role("button", name="Leer las fotos").click()
+    phone.get_by_text("Cambiar algo").click()
+    phone.get_by_label("Tipo de gasto").select_option("Mantenimiento")
+    phone.get_by_label("Qué se ha hecho").fill("Aceite y filtros")
+    phone.get_by_role("button", name="Guardar gasto").click()
+    expect(phone.get_by_role("link", name="Aceite y filtros")).to_contain_text("74,74")
+
+
+def test_a_file_that_is_not_a_photo(phone):
+    open_photos(phone)
+    broken = {"name": "foto.jpg", "mimeType": "image/jpeg", "buffer": b"nothing"}
+    phone.get_by_label("Hacer o elegir fotos").set_input_files(broken)
+    expect(phone.get_by_role("alert")).to_contain_text("Prueba con otra.")
+    expect(phone.get_by_role("button", name="Leer las fotos")).to_be_hidden()
+
+
+@pytest.fixture
+def traveler(browser, address, temporary_password):
+    """Phone that loses the coverage, with a vehicle and the app already kept."""
+    context = browser.new_context(base_url=address, viewport={"width": 320, "height": 640})
+    page = context.new_page()
+    sign_in(page, "ana", temporary_password)
+    page.get_by_label("Contraseña actual").fill(temporary_password)
+    page.get_by_label("Contraseña nueva").fill("caballo lento sin prisa")
+    page.get_by_role("button", name="Cambiar contraseña").click()
+    page.get_by_role("link", name="Añadir vehículo").click()
+    page.get_by_label("Nombre").fill("Passat")
+    page.get_by_role("button", name="Guardar vehículo").click()
+    expect(page.get_by_role("heading", name="Passat")).to_be_visible()
+    page.evaluate("navigator.serviceWorker.ready.then(() => null)")
+    page.goto("/")
+    yield page
+    context.close()
+
+
+def test_photos_without_coverage_are_read_later(traveler, photo, claude):
+    traveler.context.set_offline(True)
+    traveler.get_by_role("link", name="Apuntar un gasto").click()
+    expect(traveler.get_by_role("heading", name="No hay cobertura")).to_be_visible()
+    traveler.get_by_label("Hacer o elegir fotos").set_input_files([photo, photo])
+    expect(traveler.get_by_label("Importe en €")).to_be_hidden()
+    traveler.get_by_role("button", name="Guardar en este móvil").click()
+    expect(traveler.get_by_role("listitem")).to_contain_text("2 fotos")
+    assert traveler.evaluate("document.documentElement.scrollWidth") == 320
+    assert claude.asked == []
+    traveler.context.set_offline(False)
+    traveler.get_by_role("link", name="Probar otra vez").click()
+    expect(traveler.get_by_role("heading", name="Por revisar")).to_be_visible()
+    assert traveler.evaluate("document.documentElement.scrollWidth") == 320
+    traveler.get_by_role("button", name="Revisar").click()
+    expect(traveler.get_by_text("74,74")).to_be_visible()
+    traveler.get_by_role("button", name="Guardar gasto").click()
+    expect(traveler.get_by_role("status")).to_contain_text("Gasto guardado.")
+
+
+def test_an_expense_written_without_coverage_is_reviewed_later(traveler, claude):
+    traveler.context.set_offline(True)
+    traveler.goto("/")
+    traveler.get_by_label("Tipo de gasto").select_option("Peaje")
+    traveler.get_by_label("Importe en €").fill("6,40")
+    traveler.get_by_role("button", name="Guardar en este móvil").click()
+    expect(traveler.get_by_role("listitem")).to_contain_text("Peaje · 6,40 €")
+    traveler.context.set_offline(False)
+    traveler.goto("/")
+    traveler.get_by_role("button", name="Revisar").click()
+    traveler.get_by_role("button", name="Guardar gasto").click()
+    expect(traveler.get_by_role("link", name="Peaje")).to_contain_text("6,40")
+    assert claude.asked == []
+
+
+def test_losing_the_coverage_while_saving_loses_nothing(traveler):
+    traveler.goto("/apuntar/1/peaje")
+    traveler.get_by_label("Importe en €").fill("6,40")
+    traveler.context.set_offline(True)
+    traveler.get_by_role("button", name="Guardar gasto").click()
+    expect(traveler.get_by_role("listitem")).to_contain_text("Peaje · 6,40 €")
+    traveler.context.set_offline(False)
+    traveler.goto("/")
+    traveler.get_by_role("button", name="Descartar").click()
+    expect(traveler.get_by_role("listitem")).to_contain_text("Peaje")
+    traveler.get_by_role("button", name="Sí, descartar").click()
+    expect(traveler.get_by_role("heading", name="Por revisar")).to_be_hidden()
+    traveler.reload()
+    expect(traveler.get_by_role("heading", name="Por revisar")).to_be_hidden()
+
+
+def test_what_waits_is_not_shown_to_another_person(traveler):
+    traveler.evaluate("keep({id: 'x', user: 'another', name: 'Moto', vehicle: '9', photos: [new Blob()]})")
+    traveler.reload()
+    expect(traveler.get_by_role("heading", name="Lleno, por favor")).to_be_visible()
+    traveler.wait_for_timeout(300)
+    expect(traveler.get_by_role("heading", name="Por revisar")).to_be_hidden()
 
 
 def test_the_server_does_not_wait_for_a_huge_file(address):

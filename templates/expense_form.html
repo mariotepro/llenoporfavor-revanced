@@ -1,56 +1,101 @@
 {% extends "sheet.html" %}
-{% from "parts.html" import csrf, delete_form %}
-{% block title %}{{ name }}{% endblock %}
+{% from "parts.html" import big, csrf, delete_form %}
+{% set is_review = look is not none %}
+{% set unit = "kWh" if kind == "recarga" else "litro" %}
+{% set short = ["amount", "day"] + (["units", "price"] if group == "fuel" else []) %}
+{% set long = (["work"] if group == "upkeep" else []) + ["km"] + (["due"] if has_due else []) + ["place", "note"] %}
+{% block title %}{{ "¿Está bien?" if is_review else name }}{% endblock %}
 {% block back %}{{ url_for("pages.expenses") if saved else url_for("pages.choose_kind", vehicle_id=vehicle.id) }}{% endblock %}
 {% block close %}{% if not saved %}<a class="tool" href="{{ url_for('pages.home') }}">{{ icon("close") }}<span class="spoken">Cerrar</span></a>{% endif %}{% endblock %}
+{% macro field(name) %}
+{% if name == "amount" %}
+<label>Importe en €
+  <input name="amount" value="{{ values.amount }}" inputmode="decimal" autocomplete="off" {% if group == "upkeep" %}placeholder="Sin coste"{% else %}required{% endif %}>
+</label>
+{% elif name == "day" %}
+<label>Fecha
+  <input type="date" name="day" value="{{ values.day }}" max="{{ figures.today() }}" required>
+</label>
+{% elif name == "units" %}
+<label>{{ "kWh" if kind == "recarga" else "Litros" }}
+  <input name="units" value="{{ values.units }}" inputmode="decimal" autocomplete="off">
+</label>
+{% elif name == "price" %}
+<label>€ por {{ unit }}
+  <input name="price" value="{{ values.price }}" inputmode="decimal" autocomplete="off">
+</label>
+{% elif name == "work" %}
+<label>Qué se ha hecho
+  <input name="work" value="{{ values.work }}" maxlength="80" list="works" placeholder="Por ejemplo, cambio de ruedas">
+  <datalist id="works">{% for work in ["Cambio de ruedas", "Aceite y filtros", "Pastillas de freno", "Batería", "Correa de distribución", "Líquido de frenos", "Limpiaparabrisas"] %}<option>{{ work }}</option>{% endfor %}</datalist>
+</label>
+{% elif name == "km" %}
+<label>Kilómetros
+  <input name="km" value="{{ values.km }}" inputmode="numeric" autocomplete="off">
+  {% if vehicle.last_km %}<small>Los últimos: {{ figures.show(vehicle.last_km) }}</small>{% endif %}
+</label>
+{% elif name == "due" %}
+<label>Vence el
+  <input type="date" name="due" value="{{ values.due }}">
+  <small>Te avisaremos en el inicio.</small>
+</label>
+{% elif name == "place" %}
+<label>Sitio
+  <input name="place" value="{{ values.place }}" maxlength="80">
+</label>
+{% else %}
+<label>Nota
+  <textarea name="note" rows="2" maxlength="2000">{{ values.note }}</textarea>
+</label>
+{% endif %}
+{% endmacro %}
+{% macro kind_field() %}
+<label>Tipo de gasto
+  <select name="kind" data-now>{% for key, (title, _) in KINDS.items() %}<option value="{{ key }}" {% if key == kind %}selected{% endif %}>{{ title }}</option>{% endfor %}</select>
+</label>
+{% endmacro %}
+{% macro fields(names) %}
+{% if short|select("in", names)|list %}<div class="pair">{% for name in short if name in names %}{{ field(name) }}{% endfor %}</div>{% endif %}
+{% for name in long if name in names %}{{ field(name) }}{% endfor %}
+{% endmacro %}
 {% block content %}
-{% set unit = "kWh" if kind == "recarga" else "litro" %}
 <div class="vehicle small">{{ icon(vehicle.icon, vehicle.color) }}<b>{{ vehicle.name }}</b></div>
-<form method="post">
+<form method="post" {% if not saved %}action="{{ url_for('pages.new_expense', vehicle_id=vehicle.id, kind=kind) }}" data-keep="{{ kind }}" data-title="{{ name }}" data-vehicle="{{ vehicle.id }}" data-name="{{ vehicle.name }}"{% endif %}>
   {{ csrf() }}
   <input type="hidden" name="form_id" value="{{ values.form_id }}">
-  <div class="pair">
-    <label>Importe en €
-      <input name="amount" value="{{ values.amount }}" inputmode="decimal" autocomplete="off" {% if group == "upkeep" %}placeholder="Sin coste"{% else %}required{% endif %}>
-    </label>
-    <label>Fecha
-      <input type="date" name="day" value="{{ values.day }}" max="{{ figures.today() }}" required>
-    </label>
-    {% if group == "fuel" %}
-    <label>{{ "kWh" if kind == "recarga" else "Litros" }}
-      <input name="units" value="{{ values.units }}" inputmode="decimal" autocomplete="off">
-    </label>
-    <label>€ por {{ unit }}
-      <input name="price" value="{{ values.price }}" inputmode="decimal" autocomplete="off">
-    </label>
-    {% endif %}
+  <div class="photos" data-photos="{{ values.form_id }}"></div>
+  {% if is_review %}
+  {% set rest = (short + long)|reject("in", look)|list %}
+  {% set shown = (["kind"] + short + long)|select("in", look)|list %}
+  <div class="card summary">
+    <b>{{ name }}</b>
+    {% if "amount" in rest %}{{ big(values.amount ~ "\u00a0€") }}{% endif %}
+    {% if "units" in rest and "price" in rest %}<p>{{ values.units }} {{ "kWh" if kind == "recarga" else "litros" }} a {{ values.price }}&nbsp;€</p>{% endif %}
+    {% if "work" in rest %}<p>{{ values.work }}</p>{% endif %}
+    {% if "km" in rest and values.km %}<p>{{ values.km }} km</p>{% endif %}
+    {% if "day" in rest %}<p>{{ figures.show_day(values.day) }}{% if values.place and "place" in rest %} · {{ values.place }}{% endif %}</p>{% endif %}
+    {% if "due" in rest %}<p>Vence el {{ figures.show_day(values.due) }}</p>{% endif %}
   </div>
-  {% if group == "upkeep" %}
-  <label>Qué se ha hecho
-    <input name="work" value="{{ values.work }}" maxlength="80" list="works" placeholder="Por ejemplo, cambio de ruedas">
-    <datalist id="works">{% for work in ["Cambio de ruedas", "Aceite y filtros", "Pastillas de freno", "Batería", "Correa de distribución", "Líquido de frenos", "Limpiaparabrisas"] %}<option>{{ work }}</option>{% endfor %}</datalist>
-  </label>
+  {% if shown %}<h2>Revisa esto</h2>{% endif %}
+  {% if problem %}<p class="problem" role="alert">{{ problem }}</p>{% endif %}
+  {% if "kind" in look %}{{ kind_field() }}{% endif %}
+  {{ fields(look) }}
+  {% else %}
+  {{ fields(short + long) }}
   {% endif %}
-  <label>Kilómetros
-    <input name="km" value="{{ values.km }}" inputmode="numeric" autocomplete="off">
-    {% if vehicle.last_km %}<small>Los últimos: {{ figures.show(vehicle.last_km) }}</small>{% endif %}
-  </label>
   {% if group == "fuel" %}
   <label class="check"><input type="checkbox" name="is_full" {% if values.is_full %}checked{% endif %}>{{ "He cargado hasta el final" if kind == "recarga" else "He llenado el depósito" }}</label>
   {% endif %}
-  {% if has_due %}
-  <label>Vence el
-    <input type="date" name="due" value="{{ values.due }}">
-    <small>Te avisaremos en el inicio.</small>
-  </label>
+  {% if is_review and rest %}
+  <details>
+    <summary>Cambiar {{ "otros datos" if shown else "algo" }}</summary>
+    <div class="fields">
+      {% if "kind" not in look %}{{ kind_field() }}{% endif %}
+      {{ fields(rest) }}
+    </div>
+  </details>
   {% endif %}
-  <label>Sitio
-    <input name="place" value="{{ values.place }}" maxlength="80">
-  </label>
-  <label>Nota
-    <textarea name="note" rows="2" maxlength="2000">{{ values.note }}</textarea>
-  </label>
-  {% if problem %}<p class="problem" role="alert">{{ problem }}{% if is_doubt %} Cámbialo, o guárdalo así si está bien.{% endif %}</p>{% endif %}
+  {% if problem and not is_review %}<p class="problem" role="alert">{{ problem }}{% if is_doubt %} Cámbialo, o guárdalo así si está bien.{% endif %}</p>{% endif %}
   {% if is_doubt %}<input type="hidden" name="confirmed" value="{{ problem }}">{% endif %}
   <button>{{ "Guardar así" if is_doubt else "Guardar cambios" if saved else "Guardar gasto" }}</button>
 </form>

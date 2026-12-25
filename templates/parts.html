@@ -4,6 +4,26 @@
 
 {% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
 
+{% macro photo_input() %}
+<label class="button">Hacer o elegir fotos<input type="file" accept="image/*" multiple class="spoken" data-pick></label>
+<div class="photos" data-picked></div>
+<p class="problem" role="alert" data-problem hidden></p>
+{% endmacro %}
+
+{% macro pending_list(can_review=True) %}
+<section data-pending hidden>
+  <h2>Por revisar</h2>
+  <ul class="list"></ul>
+  <template>
+    <li class="waiting">
+      <span class="what"><span></span><small></small></span>
+      {% if can_review %}<button type="button" data-review>Revisar</button>{% endif %}
+      <button type="button" class="secondary" data-discard>Descartar</button>
+    </li>
+  </template>
+</section>
+{% endmacro %}
+
 {% macro big(text) %}<strong class="big{% if text|length > 9 %} long{% endif %}{% if text|length > 13 %} longest{% endif %}">{{ text }}</strong>{% endmacro %}
 
 {% macro entry(link, art, color, title, under, value, below="", is_urgent=False) %}

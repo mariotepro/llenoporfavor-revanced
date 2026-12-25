@@ -1,64 +1,14 @@
 """Tests of the vehicles and the expenses."""
 
 import re
-from datetime import date, timedelta
 
 import pytest
-from conftest import Browser
+from conftest import CAR, ago
 
-import figures
 import forms
-import passwords
 from icons import ART, COLORS, VEHICLES, icon
 
-TODAY = date(2027, 3, 20)
-CAR = {"name": "Passat", "icon": "berlina", "color": "rojo", "fuel": "Diésel"}
-OTHER_PASSWORD = "cuatro nubes de verano"
-
-
-def ago(days):
-    return (TODAY - timedelta(days)).isoformat()
-
-
-@pytest.fixture(autouse=True)
-def today(monkeypatch):
-    """Always the same day."""
-    monkeypatch.setattr(figures, "today", lambda: TODAY)
-
-
-@pytest.fixture
-def garage(app):
-    """Vehicles and expenses of the app."""
-    return app.config["GARAGE"]
-
-
-@pytest.fixture
-def car(signed_in, garage, admin):
-    """Id of a vehicle of the admin."""
-    answer = signed_in.send("/vehiculos/nuevo", **CAR)
-    assert "Vehículo guardado." in answer.text
-    return garage.vehicles(admin)[0]["id"]
-
-
-@pytest.fixture
-def add(signed_in, car):
-    """Add an expense to the vehicle."""
-
-    def send(kind="repostaje", **fields):
-        path = f"/apuntar/{car}/{kind}"
-        form_id = re.search(r'name="form_id" value="([^"]+)"', signed_in.get(path).text)[1]
-        return signed_in.send(path, **{"form_id": form_id, "day": ago(0), "amount": "10", **fields})
-
-    return send
-
-
-@pytest.fixture
-def stranger(app, store):
-    """Browser of another user."""
-    store.register(store.invite(), "luis", passwords.hash_password(OTHER_PASSWORD))
-    browser = Browser(app)
-    browser.sign_in("luis", OTHER_PASSWORD)
-    return browser
+pytestmark = pytest.mark.usefixtures("today")
 
 
 def test_the_first_steps(signed_in):

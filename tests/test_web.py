@@ -88,6 +88,7 @@ def test_running_the_file_serves_the_website(monkeypatch, tmp_path):
             "threads": web.THREADS,
             "ident": None,
             "max_request_body_size": web.MAX_SERVER_BODY_BYTES,
+            "inbuf_overflow": web.MAX_SERVER_BODY_BYTES + 1,
             "trusted_proxy": "*",
             "trusted_proxy_count": 1,
             "trusted_proxy_headers": {"x-forwarded-for"},

@@ -9,9 +9,10 @@
   <link rel="apple-touch-icon" href="{{ static_url('icon.png') }}">
   <link rel="manifest" href="{{ url_for('manifest') }}">
   <link rel="stylesheet" href="{{ static_url('style.css') }}">
+  <script src="{{ static_url('pending.js') }}" defer></script>
   <script src="{{ static_url('app.js') }}" data-worker="{{ url_for('worker', v=files_version) }}" defer></script>
 </head>
-<body>
+<body{% block about %}{% if g.get("user") %} data-user="{{ g.user.id }}"{% endif %}{% endblock %}>
 {% block body %}{% endblock %}
 </body>
 </html>

@@ -119,7 +119,7 @@ def rules() -> dict:
 @accounts.route("/entrar", methods=["GET", "POST"])
 def sign_in() -> Response | str | tuple[str, int]:
     """Open a session."""
-    if request.method == "GET":
+    if request.method != "POST":
         return redirect(url_for(HOME)) if g.user else render_template(SIGN_IN_PAGE)
     name, password = typed_name(), request.form[PASSWORD]
     if not may_try(name):
@@ -151,7 +151,7 @@ def sign_out() -> Response:
 @accounts.route("/crear-cuenta", methods=["GET", "POST"])
 def sign_up() -> Response | str | tuple[str, int]:
     """Create an account with an invitation."""
-    if request.method == "GET":
+    if request.method != "POST":
         return redirect(url_for(HOME)) if g.user else render_template(SIGN_UP_PAGE)
     # It is read aloud or copied from a message, so spaces and dashes may slip in.
     code = "".join(filter(str.isalnum, request.form["code"].lower()))
@@ -179,7 +179,7 @@ def sign_up() -> Response | str | tuple[str, int]:
 @accounts.route("/contrasena", methods=["GET", "POST"])
 def change_password() -> Response | str | tuple[str, int]:
     """Change the password, which closes the sessions of the other devices."""
-    if request.method == "GET":
+    if request.method != "POST":
         return render_template(PASSWORD_PAGE)
     current, new = request.form["current"], request.form[PASSWORD]
     if not may_try(g.user["name"]):

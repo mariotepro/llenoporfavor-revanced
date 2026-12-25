@@ -3,7 +3,7 @@
 // Without coverage, the app explains it instead of showing the error of the browser.
 const CACHE = "offline";
 const OFFLINE_PAGE = "/sin-cobertura";
-const FILES = [OFFLINE_PAGE, "/static/style.css", "/static/logo.svg"];
+const FILES = [OFFLINE_PAGE, "/static/style.css", "/static/app.js", "/static/pending.js", "/static/logo.svg"];
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();

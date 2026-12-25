@@ -458,11 +458,75 @@ progress::-moz-progress-bar {
   padding-left: 1.25rem;
 }
 
+/* Photos and what waits to be sent */
+
+.photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.photos:empty {
+  display: none;
+}
+
+/* With photos, the next step is to read them. */
+.button:has(+ .photos:not(:empty)) {
+  background: none;
+  color: #fff;
+}
+
+.photos button {
+  width: 4.5rem;
+  height: 4.5rem;
+  padding: 0;
+  overflow: hidden;
+  border-color: var(--line);
+  border-radius: 0.9rem;
+}
+
+.photos img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.photos .large {
+  width: 100%;
+  height: auto;
+}
+
+/* What it says may have changed. */
+.summary:has(~ details[open]) {
+  display: none;
+}
+
+.waiting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+}
+
+.waiting .what {
+  flex: 1 1 100%;
+}
+
+.waiting small {
+  display: block;
+}
+
+.waiting button {
+  flex: 1;
+}
+
 /* Forms */
 
 form,
 label,
-fieldset {
+fieldset,
+.fields {
   display: grid;
   gap: 1rem;
 }
@@ -511,6 +575,7 @@ textarea {
 
 button,
 .button {
+  position: relative;
   display: grid;
   place-content: center;
   border: 1px solid #fff;
@@ -527,6 +592,10 @@ button,
 .danger {
   background: none;
   color: #fff;
+}
+
+button:disabled {
+  opacity: 0.6;
 }
 
 .danger {
@@ -583,6 +652,10 @@ button,
   background: #242424;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 details,
 summary {
   min-height: 2.75rem;
@@ -629,7 +702,8 @@ input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 summary:focus-visible,
-.icons label:has(:focus-visible) {
+.icons label:has(:focus-visible),
+.button:has(:focus-visible) {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
 }

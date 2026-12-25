@@ -1,7 +1,32 @@
-{% extends "plain.html" %}
+{% extends "base.html" %}
+{% from "parts.html" import pending_list, photo_input %}
 {% block title %}Sin cobertura{% endblock %}
-{% block content %}
-<h1>No hay cobertura</h1>
-<p>Si estabas guardando algo, no se ha guardado. Cuando tengas cobertura, vuelve atrás y guárdalo otra vez.</p>
-<p><a href="{{ url_for('pages.home') }}">Ir al inicio</a></p>
+{% block about %} data-offline{% endblock %}
+{% block body %}
+<main class="sheet">
+  <div class="top">
+    <img src="{{ static_url('logo.svg') }}" alt="" width="40" height="40">
+    <h1>No hay cobertura</h1>
+    <a href="{{ url_for('pages.home') }}">Probar otra vez</a>
+  </div>
+  <p>Los gastos nuevos se guardan en este móvil. Cuando tengas cobertura, los verás en el inicio para revisarlos. Si estabas cambiando otra cosa, no se ha guardado.</p>
+  {{ pending_list(can_review=False) }}
+  <form class="card" data-offline-form hidden>
+    <h2>Apuntar un gasto</h2>
+    <label>Vehículo<select name="vehicle"></select></label>
+    {% if can_read %}
+    {{ photo_input() }}
+    <small>Con fotos no hace falta escribir nada más.</small>
+    {% endif %}
+    <div class="fields" data-by-hand>
+      <label>Tipo de gasto<select name="kind">{% for key, (title, _) in KINDS.items() %}<option value="{{ key }}">{{ title }}</option>{% endfor %}</select></label>
+      <div class="pair">
+        <label>Importe en €<input name="amount" inputmode="decimal" autocomplete="off" required></label>
+        <label>Kilómetros<input name="km" inputmode="numeric" autocomplete="off"></label>
+      </div>
+      <label>Nota<textarea name="note" rows="2" maxlength="2000"></textarea></label>
+    </div>
+    <button>Guardar en este móvil</button>
+  </form>
+</main>
 {% endblock %}
