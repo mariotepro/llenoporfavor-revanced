@@ -288,7 +288,7 @@ function expenseForm({ vehicle, others, record, fields, kind, look, problem: kno
   const draw = (values, open) => {
     const changeKind = ({ target }) => {
       current = target.value;
-      const now = { is_full: true, ...typed() };
+      const now = { ...typed(), is_full: form.elements.is_full?.checked ?? true };
       problem.hidden = true;
       // The new kind has other fields, so they have to be seen before saving.
       draw(now, ["kind", ...toCheck(now, current, others).look]);
@@ -334,7 +334,7 @@ function newExpenseForm({ vehicle, expenses, actions, ...rest }) {
 
 export function newExpense({ vehicles, expenses, params: [vehicleCode, kind], actions }) {
   const vehicle = vehicles.find((v) => v.code === vehicleCode);
-  if (!vehicle || !(kind in catalog.kinds)) {
+  if (!vehicle || !Object.hasOwn(catalog.kinds, kind)) {
     return null;
   }
   const record = { type: "expense", code: newCode(), seen: NOTHING };
@@ -487,9 +487,14 @@ export function review(context) {
     read(item, vehicle, actions);
   }
   const isRead = typeof answer === "object";
+  const retry = () => {
+    read(item, vehicle, actions);
+    // The button goes away, so that the photos are not sent twice.
+    actions.refresh();
+  };
   const waiting = [
     h("p", {}, "Las fotos están guardadas en este móvil. Las leeremos cuando haya cobertura."),
-    h("button", { type: "button", click: () => read(item, vehicle, actions) }, "Probar otra vez"),
+    h("button", { type: "button", click: retry }, "Probar otra vez"),
   ];
   const reading = h("p", { role: "status" }, "Leyendo las fotos…");
   const isWaiting = answer === "unsent" || (!answer && !connection.isReachable);

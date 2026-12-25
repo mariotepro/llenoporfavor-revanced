@@ -221,7 +221,7 @@ const FIGURES = { combustible: fuelFigures, mantenimiento: workFigures, seguro: 
 
 export function statistics({ vehicles, expenses: all, query }) {
   const on = switchedOn(vehicles, query);
-  const topic = query.get("ver") in TOPICS ? query.get("ver") : "combustible";
+  const topic = Object.hasOwn(TOPICS, query.get("ver") ?? "") ? query.get("ver") : "combustible";
   const only = on.size < vehicles.length ? [...on] : [];
   const tabs = Object.entries(TOPICS).map(([key, name]) => {
     const href = address("/estadisticas", only, { ver: key });

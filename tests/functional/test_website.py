@@ -79,6 +79,11 @@ def browser():
         browser.close()
 
 
+def is_problem(message):
+    """Tell if the browser complains. The app asks who is using it, and the answer to a visitor is a 401."""
+    return message.type == "error" and not message.location["url"].endswith("/sesion")
+
+
 @pytest.fixture
 def new_phone(browser, address):
     """Phones that fail the test if they block or miss something."""
@@ -87,7 +92,7 @@ def new_phone(browser, address):
     def create():
         contexts.append(browser.new_context(base_url=address, viewport={"width": 320, "height": 640}))
         page = contexts[-1].new_page()
-        page.on("console", lambda message: problems.append(message.text) if message.type == "error" else None)
+        page.on("console", lambda message: is_problem(message) and problems.append(message.text))
         page.on("pageerror", lambda error: problems.append(str(error)))
         # Leaving a page stops what it was still loading, which is not a problem.
         page.on("requestfailed", lambda request: "ABORTED" in request.failure or problems.append(request.url))
@@ -221,6 +226,7 @@ def test_choosing_a_vehicle_takes_one_tap(phone):
         phone.goto("/vehiculos/nuevo")
         phone.get_by_label("Nombre").fill("Moto de carretera larga")
         phone.get_by_role("button", name="Guardar vehículo").click()
+        expect(phone.get_by_role("status")).to_contain_text("Vehículo guardado.")
     for path in ("/gastos", "/estadisticas"):
         phone.goto(path)
         expect(phone.locator(".filter a")).to_have_count(6)
@@ -258,7 +264,7 @@ def test_swipe_between_sections_and_back(phone):
     swipe(phone, 250, 200)
     expect(phone).to_have_url(re.compile("/$"))
     swipe(phone, 250, 50)
-    expect(phone).to_have_url(re.compile("/gastos$"))
+    expect(phone.get_by_role("heading", name="Gastos", exact=True)).to_be_visible()
     swipe(phone, 50, 250)
     expect(phone).to_have_url(re.compile("/$"))
     phone.goto("/vehiculos/nuevo")
@@ -331,6 +337,48 @@ def test_the_wrong_kind_is_changed_before_saving(phone, photo):
     expect(phone.get_by_role("link", name="Aceite y filtros")).to_contain_text("74,74")
 
 
+def test_the_date_of_an_invoice_is_asked_when_it_is_not_read(phone, photo, claude):
+    claude.said.update(kind="mantenimiento", day="", work="Aceite y filtros", units="", price="")
+    open_photos(phone)
+    phone.get_by_label("Hacer o elegir fotos").set_input_files(photo)
+    phone.get_by_role("button", name="Leer las fotos").click()
+    expect(phone.get_by_role("heading", name="Revisa esto")).to_be_visible()
+    expect(phone.get_by_label("Fecha")).to_be_visible()
+    expect(phone.get_by_label("Fecha")).to_have_value("")
+
+
+def test_changing_the_kind_keeps_a_tank_that_was_not_filled(phone, photo):
+    open_photos(phone)
+    phone.get_by_label("Hacer o elegir fotos").set_input_files(photo)
+    phone.get_by_role("button", name="Leer las fotos").click()
+    phone.get_by_label("He llenado el depósito").uncheck()
+    phone.get_by_text("Cambiar algo").click()
+    phone.get_by_label("Tipo de gasto").select_option("Repostaje")
+    phone.get_by_label("Tipo de gasto").dispatch_event("change")
+    expect(phone.get_by_role("heading", name="Revisa esto")).to_be_visible()
+    expect(phone.get_by_label("He llenado el depósito")).not_to_be_checked()
+
+
+def test_the_photos_are_not_sent_twice(traveler, photo, claude):
+    set_offline(traveler, True)
+    open_photos(traveler)
+    traveler.get_by_label("Hacer o elegir fotos").set_input_files(photo)
+    traveler.get_by_role("button", name="Leer las fotos").click()
+    traveler.get_by_role("button", name="Probar otra vez").click()
+    expect(traveler.get_by_role("button", name="Probar otra vez")).to_be_visible()
+    traveler.context.set_offline(False)
+    # The answer never arrives, so what is seen is the wait.
+    traveler.route("**/leer", lambda _route: None)
+    traveler.get_by_role("button", name="Probar otra vez").click()
+    expect(traveler.get_by_text("Leyendo las fotos…")).to_be_visible()
+    expect(traveler.get_by_role("button", name="Probar otra vez")).to_be_hidden()
+
+
+def test_an_invented_address_does_not_break_the_app(phone):
+    phone.goto("/estadisticas?ver=constructor")
+    expect(phone.get_by_text("Gasto en combustible")).to_be_visible()
+
+
 def test_a_file_that_is_not_a_photo(phone):
     open_photos(phone)
     broken = {"name": "foto.jpg", "mimeType": "image/jpeg", "buffer": b"nothing"}
@@ -386,14 +434,14 @@ def set_offline(page, is_offline):
     expect(page.get_by_role("button", name="Sin cobertura")).to_be_visible(visible=is_offline)
 
 
-def all_sent(page):
-    """Wait until the server has everything of this phone."""
+def all_sent(page, refused=0):
+    """Wait until the server has everything of this phone, except the changes that it has to refuse."""
     waiting = """async () => {
         const copy = await (await import("/static/store.js")).readCopy();
-        return copy.changes.every((change) => change.problem);
+        return copy.changes.map((change) => Boolean(change.problem));
     }"""
     for _ in range(100):
-        if page.evaluate(waiting):
+        if page.evaluate(waiting) == [True] * refused:
             return
         page.wait_for_timeout(50)
     pytest.fail("The changes have not been sent")
@@ -415,10 +463,12 @@ def test_everything_works_without_coverage(traveler, phone):
     traveler.goto("/vehiculos/nuevo")
     traveler.get_by_label("Nombre").fill("Moto")
     traveler.get_by_role("button", name="Guardar vehículo").click()
+    expect(traveler.get_by_role("status")).to_contain_text("Vehículo guardado.")
     traveler.goto("/gastos")
     traveler.get_by_role("link", name="Peaje").click()
     traveler.get_by_label("Importe en €").fill("7,00")
     traveler.get_by_role("button", name="Guardar cambios").click()
+    expect(traveler.get_by_role("status")).to_contain_text("Cambios guardados.")
     traveler.reload()
     expect(traveler.get_by_role("link", name="Peaje")).to_contain_text("7,00")
     traveler.get_by_role("button", name="Sin cobertura").click()
@@ -470,7 +520,7 @@ def test_the_same_expense_changed_in_two_phones(travelers, choice, kept):
         expect(page.get_by_role("link", name="Peaje")).to_contain_text(amount)
     all_sent(second)
     set_offline(first, False)
-    all_sent(first)
+    all_sent(first, refused=1)
     first.goto("/")
     first.get_by_role("link", name="Ver y elegir").click()
     expect(first.get_by_text("En este móvil: 1,00")).to_be_visible()
@@ -496,7 +546,7 @@ def test_an_expense_of_a_vehicle_deleted_in_another_phone(travelers):
     expect(second.get_by_role("status")).to_contain_text("Vehículo borrado.")
     all_sent(second)
     set_offline(first, False)
-    all_sent(first)
+    all_sent(first, refused=1)
     first.goto("/diferencias")
     expect(first.get_by_text("Has borrado su vehículo en otro móvil")).to_be_visible()
     first.get_by_role("button", name="Descartar").click()
@@ -506,11 +556,16 @@ def test_an_expense_of_a_vehicle_deleted_in_another_phone(travelers):
 def kept_in(page):
     """Return all that the phone keeps of the person."""
     return page.evaluate(
-        """() => new Promise((resolve) => {
+        """() => new Promise((resolve, reject) => {
             const request = indexedDB.open("lleno");
+            request.onerror = () => reject(request.error);
             request.onsuccess = () => {
                 const all = request.result.transaction("copies").objectStore("copies").getAll();
-                all.onsuccess = () => resolve([all.result, localStorage.length]);
+                all.onerror = () => reject(all.error);
+                all.onsuccess = () => {
+                    request.result.close();
+                    resolve([all.result, localStorage.length]);
+                };
             };
         })"""
     )
@@ -553,7 +608,8 @@ def test_a_closed_session_loses_nothing_and_shows_nothing(traveler):
 
 def test_what_waits_never_goes_to_another_person(traveler, settings):
     invite = "import os, store; print(store.Store(os.environ['LLENO_DB']).invite())"
-    code = subprocess.run([sys.executable, "-c", invite], cwd=ROOT, env=settings, capture_output=True, text=True).stdout
+    command = [sys.executable, "-c", invite]
+    code = subprocess.run(command, cwd=ROOT, env=settings, capture_output=True, text=True, check=True).stdout
     set_offline(traveler, True)
     write_toll(traveler, "6,40")
     traveler.context.clear_cookies()
@@ -574,7 +630,7 @@ def test_photos_without_coverage_are_read_later(traveler, photo, claude):
     open_photos(traveler)
     traveler.get_by_label("Hacer o elegir fotos").set_input_files([photo, photo])
     traveler.get_by_role("button", name="Leer las fotos").click()
-    expect(traveler.get_by_role("status")).to_be_visible()
+    expect(traveler.get_by_role("heading", name="Fotos guardadas")).to_be_visible()
     traveler.goto("/")
     expect(traveler.get_by_role("listitem").first).to_contain_text("2 fotos")
     assert claude.asked == []
@@ -592,7 +648,7 @@ def test_discarding_the_photos_asks_first(traveler, photo):
     open_photos(traveler)
     traveler.get_by_label("Hacer o elegir fotos").set_input_files(photo)
     traveler.get_by_role("button", name="Leer las fotos").click()
-    expect(traveler.get_by_role("status")).to_be_visible()
+    expect(traveler.get_by_role("heading", name="Fotos guardadas")).to_be_visible()
     traveler.goto("/")
     traveler.get_by_role("button", name="Descartar").click()
     traveler.get_by_role("button", name="Sí, descartar").click()

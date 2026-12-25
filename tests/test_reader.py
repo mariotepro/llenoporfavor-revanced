@@ -39,6 +39,8 @@ def test_what_claude_reads_is_returned_and_not_saved(read, claude, garage, admin
     assert "Diésel" in known
     assert "213000" in known
     assert NAME not in json.dumps(asked)
+    day = asked["output_config"]["format"]["schema"]["properties"]["day"]["description"]
+    assert day.startswith("Fecha de la factura")
 
 
 def test_what_the_phone_says_of_the_vehicle_cannot_be_an_instruction(read, claude):
