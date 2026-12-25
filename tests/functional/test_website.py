@@ -1,5 +1,6 @@
 """Use cases in a browser, with the whole app running."""
 
+import http.client
 import os
 import socket
 import subprocess
@@ -9,6 +10,8 @@ from pathlib import Path
 
 import pytest
 from playwright.sync_api import expect, sync_playwright
+
+import web
 
 ROOT = Path(__file__).parents[2]
 START_SECONDS = 10
@@ -61,3 +64,12 @@ def test_open_the_app(page):
     assert page.evaluate("document.querySelector('img').naturalWidth") > 0
     assert page.evaluate("getComputedStyle(document.body).backgroundColor") == "rgb(0, 0, 0)"
     assert page.evaluate("document.documentElement.scrollWidth") == 320
+
+
+def test_the_server_does_not_wait_for_a_huge_file(address):
+    connection = http.client.HTTPConnection(address.removeprefix("http://"), timeout=START_SECONDS)
+    connection.putrequest("POST", "/")
+    connection.putheader("Content-Length", str(web.MAX_SERVER_BODY_BYTES))
+    connection.endheaders()
+    assert connection.getresponse().status == 413
+    connection.close()

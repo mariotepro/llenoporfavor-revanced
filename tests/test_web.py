@@ -75,16 +75,19 @@ def test_the_size_of_what_is_sent_has_a_limit(app, client, size, status):
     assert client.post("/echo", data=b"x" * size).status_code == status
 
 
-def test_a_failure_does_not_show_its_reason(app, client):
+def test_the_reason_of_a_failure_only_goes_to_the_log(app, client, caplog):
     app.add_url_rule("/fail", view_func=lambda: 1 / 0)
     answer = client.get("/fail")
     assert answer.status_code == 500
     assert "Algo ha fallado" in answer.text
     assert "division" not in answer.text
+    assert "ZeroDivisionError" in caplog.text
 
 
 def test_running_the_file_serves_the_website(monkeypatch):
     served = []
     monkeypatch.setattr(waitress, "serve", lambda app, **options: served.append(options))
     runpy.run_path(str(ROOT / "web.py"), run_name="__main__")
-    assert served == [{"port": web.PORT, "threads": web.THREADS, "ident": None}]
+    assert served == [
+        {"port": web.PORT, "threads": web.THREADS, "ident": None, "max_request_body_size": web.MAX_SERVER_BODY_BYTES}
+    ]

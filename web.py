@@ -16,6 +16,9 @@ THREADS = 8
 STATIC_FOLDER = Path(__file__).parent / "static"
 # Without a limit, anyone could fill the memory. Photos will have their own limit.
 MAX_BODY_BYTES = 64 * 1024
+# The server reads the whole body before the app can explain that it is too big. From this size on it hangs up
+# instead, before it needs the disk, which is read-only.
+MAX_SERVER_BODY_BYTES = 512 * 1024
 # Browsers only load what comes from the app itself.
 SECURITY_HEADERS = {
     "Content-Security-Policy": "default-src 'none'; style-src 'self'; img-src 'self'; manifest-src 'self'; "
@@ -79,7 +82,7 @@ def create_app() -> Flask:
 def main() -> None:
     """Serve the website until the container stops."""
     logging.basicConfig(level=logging.INFO)
-    waitress.serve(create_app(), port=PORT, threads=THREADS, ident=None)
+    waitress.serve(create_app(), port=PORT, threads=THREADS, ident=None, max_request_body_size=MAX_SERVER_BODY_BYTES)
 
 
 if __name__ == "__main__":
