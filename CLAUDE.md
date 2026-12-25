@@ -26,6 +26,7 @@ Además:
 - Siempre oscuro y pensado para el móvil: negro, blanco y un acento rojo.
 - Los números de puntos son solo para cifras grandes. El resto va con letra normal.
 - El importe y el símbolo del euro van siempre en la misma línea.
+- Las animaciones duran menos de 300 ms y respetan `prefers-reduced-motion`.
 
 ## Código
 
