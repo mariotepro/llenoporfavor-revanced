@@ -46,7 +46,9 @@ export function view(copy) {
     vehicle.last_km = Math.max(vehicle.last_km, expense.km ?? 0);
   }
   // Those of the same day stay in the order they were added, so turning the list first puts the last one above.
-  return { vehicles: [...vehicles.values()], expenses: expenses.reverse().sort((a, b) => (a.day < b.day) - (a.day > b.day)) };
+  expenses.reverse();
+  expenses.sort((a, b) => (a.day < b.day) - (a.day > b.day));
+  return { vehicles: [...vehicles.values()], expenses };
 }
 
 // Writes down a change. The version seen is the one that the person had in front, or nothing if it is new.

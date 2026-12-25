@@ -145,7 +145,7 @@ class Garage:
             if version not in change["bases"]:
                 return False
             if value is None:
-                return delete(db, kind, current, change)
+                return delete(db, kind, dict(current), change)
             row = {**value, "user_id": user_id, "code": change["code"], "version": change["version"]}
             if kind == "vehicle":
                 row["parts"] = json.dumps(value["parts"])
@@ -156,7 +156,7 @@ class Garage:
             return db.execute(ADD[kind], row).rowcount == 1
 
 
-def delete(db: sqlite3.Connection, kind: str, current: sqlite3.Row, change: dict) -> bool:
+def delete(db: sqlite3.Connection, kind: str, current: dict, change: dict) -> bool:
     """Delete something, unless it is a vehicle with expenses that the phone has not seen."""
     if kind == "vehicle" and current["expenses"] != change["expenses"]:
         return False

@@ -43,8 +43,9 @@ export function parse(text, decimals) {
   if (!found) {
     return null;
   }
-  const fraction = (found[2] ?? "").replace(/0+$/, "");
-  return fraction.length > decimals ? null : Number(found[1] + fraction.padEnd(decimals, "0"));
+  const fraction = found[2] ?? "";
+  // Only zeros may go after the last decimal.
+  return Number(fraction.slice(decimals)) ? null : Number(found[1] + fraction.slice(0, decimals).padEnd(decimals, "0"));
 }
 
 // Writes a number the Spanish way: 143 with two decimals is 1,43.
@@ -86,7 +87,7 @@ export function addUp(expenses, field) {
 export function previousMonth(month, back = 1) {
   const [year, number] = month.split("-").map(Number);
   const months = year * 12 + number - 1 - back;
-  return `${Math.floor(months / 12)}-${`${(months % 12) + 1}`.padStart(2, "0")}`;
+  return [Math.floor(months / 12), String((months % 12) + 1).padStart(2, "0")].join("-");
 }
 
 // Returns the last months as columns of dots, and how many euros a dot is.

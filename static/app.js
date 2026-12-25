@@ -54,13 +54,13 @@ function notify(text) {
 
 async function save(changes) {
   ({ copy } = await updateCopy((latest) => changes.forEach((one) => change(latest, one))));
-  exchange();
+  void exchange();
 }
 
 async function settle(conflict, isMine) {
   ({ copy } = await updateCopy((latest) => (isMine ? keepMine : keepOther)(latest, conflict)));
   draw();
-  exchange();
+  void exchange();
 }
 
 async function discardPhotos(id) {
@@ -109,7 +109,7 @@ function accountMenu({ name, is_admin: isAdmin }) {
       target.className = "danger";
       target.textContent = "Salir y perderlo";
     } else {
-      withCoverage(leave);
+      void withCoverage(leave);
     }
   };
   const button = (text, click) => h("button.secondary", { type: "button", click }, text);
@@ -259,7 +259,7 @@ async function exchange() {
 
 function comeBack() {
   if (document.visibilityState === "visible") {
-    exchange();
+    void exchange();
   }
 }
 
@@ -332,7 +332,7 @@ async function begin() {
     isOld = true;
   });
   // Without this, some browsers delete what is kept when they need room.
-  navigator.storage?.persist?.();
+  void navigator.storage?.persist?.();
   if (currentUser()) {
     [copy, photos] = await Promise.all([readCopy(), myPhotos()]);
   }
@@ -354,7 +354,9 @@ async function begin() {
   setInterval(() => !connection.isReachable && comeBack(), RETRY_MS);
 }
 
-begin().catch((error) => {
+try {
+  await begin();
+} catch (error) {
   console.warn("The app does not start", error);
   explainStart("Este navegador no nos deja guardar datos. Sal del modo privado y prueba otra vez.");
-});
+}

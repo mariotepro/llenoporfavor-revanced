@@ -151,8 +151,8 @@ export function toCheck(fields, kind, others, now = today()) {
   try {
     value = expenseOf(fields, kind, now);
     dueOf(fields, kind);
-  } catch (mistake) {
-    return { look: [...look, "day", "amount", "due"], problem: mistake.message };
+  } catch (error) {
+    return { look: [...look, "day", "amount", "due"], problem: error.message };
   }
   const problem = doubt(value, others);
   // Without the other expenses, only the amount may not fit.

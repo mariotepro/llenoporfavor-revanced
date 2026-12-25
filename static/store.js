@@ -55,7 +55,7 @@ export async function updateCopy(action) {
 }
 
 export async function enter(user) {
-  localStorage.setItem(USER, user.id);
+  localStorage.setItem(USER, String(Number(user.id)));
   const copy = await readCopy();
   await ask(COPIES, (store) => store.put({ ...emptyCopy(user), ...copy, user }), "readwrite");
 }

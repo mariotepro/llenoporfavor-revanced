@@ -55,7 +55,10 @@ export function when(left) {
   if (left < 0) {
     return `venció hace ${inDays(-left)}`;
   }
-  return left ? `${left === 1 ? "falta" : "faltan"} ${inDays(left)}` : "vence hoy";
+  if (left === 0) {
+    return "vence hoy";
+  }
+  return left === 1 ? "falta 1 día" : `faltan ${inDays(left)}`;
 }
 
 // Returns what has to be renewed, the most urgent first.
@@ -67,6 +70,13 @@ export function duesOf(vehicles) {
   return found.sort((a, b) => a.left - b.left);
 }
 
+function shortly(left) {
+  if (left < 0) {
+    return "Vencido";
+  }
+  return left === 0 ? "Hoy" : inDays(left);
+}
+
 function dueEntry({ vehicle, name, day, left }) {
   const soon = left < SOON_DAYS ? "falta poco" : "faltan";
   return entry({
@@ -74,7 +84,7 @@ function dueEntry({ vehicle, name, day, left }) {
     art: vehicle,
     title: name,
     under: `${showDay(day)} · ${vehicle.name}`,
-    value: left < 0 ? "Vencido" : left ? inDays(left) : "Hoy",
+    value: shortly(left),
     below: left > 0 && soon,
     isUrgent: left < SOON_DAYS,
   });

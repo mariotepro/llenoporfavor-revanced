@@ -7,6 +7,8 @@ const TIMEOUT_MS = 10_000;
 // Claude takes a while to read the photos.
 const READING_TIMEOUT_MS = 60_000;
 const MAX_ROUNDS = 50;
+const SIGN_IN = "/entrar";
+const CHANGE_PASSWORD = "/contrasena";
 
 export const connection = { isReachable: navigator.onLine };
 
@@ -21,8 +23,9 @@ async function call(path, options = {}, timeout = TIMEOUT_MS) {
   return answer;
 }
 
-async function leaveFor(page) {
-  if (page === "/entrar") {
+async function leaveFor(asked) {
+  const page = asked === CHANGE_PASSWORD ? CHANGE_PASSWORD : SIGN_IN;
+  if (page === SIGN_IN) {
     await forgetCopy();
   }
   location.replace(page);

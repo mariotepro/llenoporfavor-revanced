@@ -127,7 +127,7 @@ function vehicleFields(v) {
       "fieldset",
       {},
       h("legend", {}, "Ficha"),
-      parts.map(partFields),
+      parts.map((part, index) => partFields(part, index)),
       suggestions("known", PARTS),
       h("small", {}, "Si necesitas más huecos, guarda y vuelve a entrar."),
     ),
@@ -484,20 +484,20 @@ export function review(context) {
   }
   const answer = answers.get(item.id);
   if (!answer && connection.isReachable) {
-    read(item, vehicle, actions);
+    void read(item, vehicle, actions);
   }
   const isRead = typeof answer === "object";
   const retry = () => {
-    read(item, vehicle, actions);
+    void read(item, vehicle, actions);
     // The button goes away, so that the photos are not sent twice.
-    actions.refresh();
+    void actions.refresh();
   };
   const waiting = [
     h("p", {}, "Las fotos están guardadas en este móvil. Las leeremos cuando haya cobertura."),
     h("button", { type: "button", click: retry }, "Probar otra vez"),
   ];
-  const reading = h("p", { role: "status" }, "Leyendo las fotos…");
   const isWaiting = answer === "unsent" || (!answer && !connection.isReachable);
+  const unread = isWaiting ? waiting : h("p", { role: "status" }, "Leyendo las fotos…");
   return {
     title: isRead ? "¿Está bien?" : "Fotos guardadas",
     back: "/",
@@ -506,7 +506,7 @@ export function review(context) {
     body: [
       vehicleLine(vehicle),
       gallery(item.photos),
-      isRead ? reviewForm(item, vehicle, answer, context) : isWaiting ? waiting : reading,
+      isRead ? reviewForm(item, vehicle, answer, context) : unread,
     ],
   };
 }
