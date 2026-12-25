@@ -1,0 +1,20 @@
+services:
+  llenoporfavor:
+    image: ${LLENO_REGISTRY:?}/llenoporfavor:0.2
+    init: true  # So that it stops at once
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      LLENO_KEY: ${LLENO_KEY:?}
+    ports:
+      # Only for the proxy: whoever connects directly can make up their address
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - data:/data
+
+volumes:
+  data:

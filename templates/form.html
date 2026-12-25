@@ -1,0 +1,11 @@
+{% extends "plain.html" %}
+{% block content %}
+<h1>{{ self.title() }}</h1>
+{% block intro %}{% endblock %}
+{% if problem %}<p class="problem" role="alert">{{ problem }}</p>{% endif %}
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% block fields %}{% endblock %}
+</form>
+{% block after %}{% endblock %}
+{% endblock %}
