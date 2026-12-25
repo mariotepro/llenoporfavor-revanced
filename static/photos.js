@@ -1,6 +1,7 @@
 // Photos of the receipts: how they are chosen, made smaller and shown.
 
 import { catalog } from "./catalog.js";
+import { newCode } from "./copy.js";
 import { h } from "./dom.js";
 
 const SIDE = 1800;
@@ -25,40 +26,59 @@ async function shrink(file) {
   throw new Error("The photo is too big");
 }
 
-function thumbnail(photo, name, onTap) {
-  const image = h("img", { alt: name, src: URL.createObjectURL(photo) });
+// Shows a photo, which may take a while to arrive, and grows when it is touched.
+function thumbnail(photo, number) {
+  const image = h("img", { alt: `Ampliar foto ${number}` });
   for (const end of ["load", "error"]) {
     image.addEventListener(end, () => URL.revokeObjectURL(image.src));
   }
-  return h("button", { type: "button", click: onTap }, image);
-}
-
-// Shows the photos, which grow when they are touched.
-export function gallery(photos) {
   const enlarge = ({ currentTarget }) => currentTarget.classList.toggle("large");
-  return h("div.photos", {}, photos.map((photo, index) => thumbnail(photo, `Ampliar foto ${index + 1}`, enlarge)));
+  const button = h("button", { type: "button", click: enlarge }, image);
+  Promise.resolve(photo)
+    .then((blob) => {
+      image.src = URL.createObjectURL(blob);
+    })
+    .catch((error) => {
+      console.warn("Photo not seen", error);
+      button.replaceWith(h("small", {}, "Hace falta cobertura para verla"));
+    });
+  return button;
 }
 
-// Lets the person choose photos. Tells which ones there are each time they change.
-export function picker(onChange) {
-  const photos = [];
+export const gallery = (photos) => h("div.photos", {}, photos.map((photo, index) => thumbnail(photo, index + 1)));
+
+// Lets the person add photos and remove them. Each one has its code, and the list is always up to date.
+// Making them smaller takes a moment, so whoever uses the list has to wait until it is ready.
+export function picker({ saved = [], button = "label.button", onChange = () => {} }) {
+  const photos = [...saved];
+  let adding = Promise.resolve();
   const chosen = h("div.photos");
   const problem = h("p.problem", { role: "alert", hidden: true });
-  const remove = (index) => {
-    photos.splice(index, 1);
+  const remove = (photo) => {
+    photos.splice(photos.indexOf(photo), 1);
     refresh();
   };
+  const show = (photo, index) =>
+    h(
+      "figure",
+      {},
+      thumbnail(photo.blob, index + 1),
+      h(
+        "button.secondary",
+        { type: "button", "aria-label": `Quitar foto ${index + 1}`, click: () => remove(photo) },
+        "Quitar",
+      ),
+    );
   const refresh = () => {
-    chosen.replaceChildren(...photos.map((photo, i) => thumbnail(photo, `Quitar foto ${i + 1}`, () => remove(i))));
+    chosen.replaceChildren(...photos.map((photo, index) => show(photo, index)));
     onChange(photos);
   };
-  const add = async ({ target }) => {
-    const files = [...target.files];
-    target.value = "";
+  const add = async (files) => {
     problem.hidden = true;
     try {
       const smaller = await Promise.all(files.slice(0, catalog.photos).map(shrink));
-      photos.push(...smaller.slice(0, catalog.photos - photos.length));
+      const added = smaller.map((blob) => ({ code: newCode(), blob, isNew: true }));
+      photos.push(...added.slice(0, catalog.photos - photos.length));
     } catch (error) {
       console.warn("Photo not opened", error);
       problem.textContent = "No podemos abrir esa foto. Prueba con otra.";
@@ -66,6 +86,12 @@ export function picker(onChange) {
     }
     refresh();
   };
-  const input = h("input.spoken", { type: "file", accept: "image/*", multiple: true, change: add });
-  return [h("label.button", {}, "Hacer o elegir fotos", input), chosen, problem];
+  const choose = ({ target }) => {
+    const files = [...target.files];
+    target.value = "";
+    adding = adding.then(() => add(files));
+  };
+  const input = h("input.spoken", { type: "file", accept: "image/*", multiple: true, change: choose });
+  refresh();
+  return { photos, ready: () => adding, fields: [h(button, {}, "Hacer o elegir fotos", input), chosen, problem] };
 }

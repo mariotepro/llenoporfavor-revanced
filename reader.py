@@ -16,7 +16,7 @@ TIMEOUT_SECONDS = 25
 MAX_RETRIES = 1
 # It includes what it thinks before it answers.
 MAX_TOKENS = 6000
-MAX_PHOTOS = 5
+MAX_PHOTOS = LIMITS["photos"]
 JPEG_START = b"\xff\xd8\xff"
 MINUTES_IN_DAY = 24 * 60
 READINGS_EACH_DAY = 40
@@ -63,7 +63,7 @@ Copia solo lo que se ve. Si un dato no aparece, déjalo vacío: no lo calcules n
 más probable y ponlo en doubtful. En España la coma separa los decimales y las fechas van como día/mes/año.
 
 La fecha de la factura o del ticket es el dato más importante: búscala siempre en todas las fotos, también en letra \
-pequeña. Si solo hay fechas de otra cosa, déjala vacía. Nunca pongas la de hoy porque falte.
+pequeña. Puede ser de hace años y tener menos kilómetros que los últimos apuntados. Si solo hay fechas de otra cosa, déjala vacía. Nunca pongas la de hoy porque falte.
 
 En las facturas de taller, resume en note lo que se ha cambiado, con palabras corrientes y sin abreviaturas, para poder \
 buscarlo después. Solo aquí puedes deducir: si una línea no dice claramente qué es, escribe lo más probable, empieza esa \

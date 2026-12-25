@@ -16,19 +16,19 @@ from werkzeug.wrappers import Response
 from accounts import accounts
 from garage import Garage
 from icons import ART, symbol
-from pages import READ_PAGE, SYNC_PAGE, pages
+from pages import PHOTO_PAGE, READ_PAGE, SYNC_PAGE, pages
 from reader import Reader
 from store import SESSION_LASTS, Store
 
 # A test checks that compose.yaml installs this same version.
-VERSION = "0.5"
+VERSION = "0.6"
 PORT = 8000
 THREADS = 8
 STATIC_FOLDER = Path(__file__).parent / "static"
 # Without a limit, anyone could fill the memory. Only the photos and the changes of a phone need more.
 MAX_BODY_BYTES = 64 * 1024
 MAX_PHOTOS_BYTES = 3 * 1024 * 1024
-MAX_BYTES = {READ_PAGE: MAX_PHOTOS_BYTES, SYNC_PAGE: 1024 * 1024}
+MAX_BYTES = {READ_PAGE: MAX_PHOTOS_BYTES, PHOTO_PAGE: 600 * 1024, SYNC_PAGE: 1024 * 1024}
 # The server reads the whole body before the app can explain that it is too big. From this size on it hangs up instead.
 MAX_SERVER_BODY_BYTES = MAX_PHOTOS_BYTES + MAX_BODY_BYTES
 # Browsers only load what comes from the app itself.
@@ -74,7 +74,7 @@ def protect(response: Response) -> Response:
 
 
 class InMemory(Request):
-    """Request that keeps the photos in memory, because the disk is read-only and they are never stored."""
+    """Request that keeps the photos in memory, because the disk is read-only."""
 
     def _get_file_stream(self, *_args, **_kwargs) -> io.BytesIO:
         return io.BytesIO()

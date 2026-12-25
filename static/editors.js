@@ -7,8 +7,8 @@ import { show, showDay, today } from "./figures.js";
 import { doubt, dueOf, expenseOf, Mistake, somethingUseful, toCheck, vehicleOf, written } from "./forms.js";
 import { big, deletion, vehicleLine } from "./parts.js";
 import { gallery, picker } from "./photos.js";
-import { forgetPhotos, keepPhotos } from "./store.js";
-import { askClaude, connection } from "./sync.js";
+import { forgetPhotos, keepPhoto, keepPhotos } from "./store.js";
+import { askClaude, connection, openPhoto } from "./sync.js";
 
 const EMPTY_PARTS = 3;
 const NOT_KEPT = "No hemos podido guardarlo en este móvil. Libera espacio y prueba otra vez.";
@@ -279,7 +279,14 @@ function dueChange(vehicle, kind, due) {
   return isLater ? [{ type: "vehicle", code, seen: version, value: { ...value, [field]: due } }] : [];
 }
 
-function expenseForm({ vehicle, others, record, fields, kind, look, problem: known, label, onSaved }, actions) {
+async function keepNew(photos) {
+  await Promise.all(photos.filter((photo) => photo.isNew).map(({ code, blob }) => keepPhoto(code, blob)));
+  return photos.map(({ code }) => code);
+}
+
+function expenseForm(given, actions) {
+  const { vehicle, others, record, fields, kind, look, problem: known, photos, ready, attached } = given;
+  const { label, onSaved } = given;
   const problem = problemLine(known);
   const button = h("button", {}, label);
   const inside = h("div.fields");
@@ -301,14 +308,16 @@ function expenseForm({ vehicle, others, record, fields, kind, look, problem: kno
   const submit = async (event) => {
     event.preventDefault();
     try {
-      const value = { ...expenseOf(typed(), current), vehicle: vehicle.code };
+      const checked = { ...expenseOf(typed(), current), vehicle: vehicle.code };
       const due = dueOf(typed(), current);
-      const strange = doubt(value, others);
+      const strange = doubt(checked, others);
       if (strange && strange !== confirmed) {
         confirmed = strange;
         button.textContent = "Guardar así";
         throw new Mistake(`${strange} Cámbialo, o guárdalo así si está bien.`);
       }
+      await ready?.();
+      const value = { ...checked, photos: await keepNew(photos) };
       await actions.save([{ ...record, value }, ...dueChange(vehicle, current, due)]);
       await onSaved(value);
     } catch (error) {
@@ -316,9 +325,16 @@ function expenseForm({ vehicle, others, record, fields, kind, look, problem: kno
       complain(problem, error);
     }
   };
-  const form = h("form", { submit }, inside, problem, button);
+  const form = h("form", { submit }, inside, attached, problem, button);
   draw(fields, look);
   return form;
+}
+
+// Part of the form where the photos of an expense are seen, added and removed.
+function photoFields(codes = []) {
+  const saved = codes.map((code) => ({ code, blob: openPhoto(code) }));
+  const { photos, ready, fields } = picker({ saved, button: "label.button.secondary" });
+  return { photos, ready, attached: h("fieldset", {}, h("legend", {}, "Fotos"), fields) };
 }
 
 const expensesOf = (expenses, vehicle, except) =>
@@ -345,7 +361,7 @@ export function newExpense({ vehicles, expenses, params: [vehicleCode, kind], ac
     back: `/apuntar/${vehicle.code}`,
     close: "/",
     isForm: true,
-    body: [vehicleLine(vehicle), newExpenseForm({ vehicle, expenses, actions, record, fields, kind })],
+    body: [vehicleLine(vehicle), newExpenseForm({ vehicle, expenses, actions, record, fields, kind, ...photoFields() })],
   };
 }
 
@@ -371,6 +387,7 @@ export function editExpense({ vehicles, expenses, params: [code], actions }) {
     record,
     fields: written(saved),
     kind: saved.kind,
+    ...photoFields(saved.photos),
     label: "Guardar cambios",
     onSaved: () => actions.go("/gastos", "Cambios guardados."),
   };
@@ -381,7 +398,7 @@ export function editExpense({ vehicles, expenses, params: [code], actions }) {
     body: [
       vehicleLine(vehicle),
       expenseForm(form, actions),
-      deletion("Borrar gasto", "Se borrará este gasto.", remove),
+      deletion("Borrar gasto", saved.photos?.length ? "Se borrarán este gasto y sus fotos." : "Se borrará este gasto.", remove),
       problem,
     ],
   };
@@ -392,16 +409,16 @@ export function editExpense({ vehicles, expenses, params: [code], actions }) {
 function photoForm(vehicle, actions) {
   const button = h("button", { hidden: true }, "Leer las fotos");
   const problem = problemLine();
-  let photos = [];
-  const fields = picker((chosen) => {
-    photos = chosen;
+  const onChange = (chosen) => {
     button.hidden = chosen.length === 0;
-  });
+  };
+  const { photos, ready, fields } = picker({ onChange });
   const submit = async (event) => {
     event.preventDefault();
     const id = newCode();
     try {
-      await keepPhotos({ id, vehicle: vehicle.code, name: vehicle.name, photos });
+      await ready();
+      await keepPhotos({ id, vehicle: vehicle.code, name: vehicle.name, photos: photos.map(({ blob }) => blob) });
       actions.go(`/revisar/${id}`);
     } catch (error) {
       complain(problem, error);
@@ -416,7 +433,7 @@ function photoForm(vehicle, actions) {
     fields,
     button,
     problem,
-    h("small", {}, "Las fotos se envían a Anthropic, la empresa de Claude, para leerlas."),
+    h("small", {}, "Las fotos se envían a Anthropic, la empresa de Claude, para leerlas. Después se guardan con el gasto."),
   );
 }
 
@@ -472,6 +489,7 @@ function reviewForm(item, vehicle, { values, problem }, { expenses, actions }) {
     fields,
     kind,
     look,
+    photos: item.photos.map((blob, index) => ({ code: `${item.id}-${index}`, blob, isNew: true })),
     problem: problem ?? checked.problem,
   });
 }

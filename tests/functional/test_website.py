@@ -8,6 +8,7 @@ import socket
 import subprocess
 import sys
 import time
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -682,6 +683,118 @@ def test_photos_without_coverage_are_read_later(traveler, photo, claude):
     expect(traveler.get_by_role("status")).to_contain_text("Gasto guardado.")
     traveler.goto("/")
     expect(traveler.get_by_role("heading", name="Por revisar")).to_be_hidden()
+
+
+def seen_photos(page, count):
+    """Check how many photos of the expense are really drawn."""
+    images = page.locator(".photos img")
+    expect(images).to_have_count(count)
+    for image in images.all():
+        expect(image).to_have_js_property("naturalWidth", 1800)
+
+
+def test_the_photos_stay_with_the_expense(travelers, photo):
+    here, there = travelers(), travelers()
+    set_offline(here, True)
+    here.goto("/")
+    here.get_by_role("link", name="Apuntar un gasto").click()
+    here.get_by_role("link", name="Passat").click()
+    here.get_by_role("link", name="Peaje").click()
+    here.get_by_label("Importe en €").fill("1")
+    here.get_by_label("Hacer o elegir fotos").set_input_files([photo, photo])
+    here.get_by_role("button", name="Guardar gasto").click()
+    here.get_by_role("link", name="Peaje").click()
+    seen_photos(here, 2)
+    here.goto("/gastos")
+    set_offline(here, False)
+    all_sent(here)
+    there.goto("/gastos")
+    there.get_by_role("link", name="Peaje").click()
+    seen_photos(there, 2)
+    # A form does not move while someone writes, so it does not show whether there is coverage.
+    there.context.set_offline(True)
+    there.reload()
+    seen_photos(there, 2)
+    there.context.set_offline(False)
+    there.get_by_role("button", name="Quitar foto 2").click()
+    there.get_by_label("Importe en €").fill("2")
+    there.get_by_role("button", name="Guardar cambios").click()
+    expect(there.get_by_role("status")).to_contain_text("Cambios guardados.")
+    all_sent(there)
+    here.goto("/gastos")
+    here.reload()
+    expect(here.get_by_role("link", name="Peaje")).to_contain_text("2,00")
+    here.get_by_role("link", name="Peaje").click()
+    seen_photos(here, 1)
+
+
+def test_a_photo_that_was_never_here_needs_coverage(travelers, photo, claude):
+    here, there = travelers(), travelers()
+    open_photos(here)
+    here.get_by_label("Hacer o elegir fotos").set_input_files(photo)
+    here.get_by_role("button", name="Leer las fotos").click()
+    here.get_by_role("button", name="Guardar gasto").click()
+    expect(here.get_by_role("status")).to_contain_text("Gasto guardado.")
+    all_sent(here)
+    there.goto("/gastos")
+    expect(there.get_by_role("link", name="Repostaje")).to_be_visible()
+    set_offline(there, True)
+    there.get_by_role("link", name="Repostaje").click()
+    expect(there.get_by_text("Hace falta cobertura para verla")).to_be_visible()
+    there.context.set_offline(False)
+    there.reload()
+    seen_photos(there, 1)
+
+
+def test_a_photo_that_the_server_refuses_does_not_stop_the_rest(traveler, photo):
+    traveler.route("**/fotos/*", lambda route: route.fulfill(json={"saved": False}))
+    open_photos(traveler)
+    traveler.get_by_role("link", name="Peaje").click()
+    traveler.get_by_label("Importe en €").fill("1")
+    traveler.get_by_label("Hacer o elegir fotos").set_input_files(photo)
+    expect(traveler.get_by_role("button", name="Quitar foto 1")).to_be_visible()
+    traveler.get_by_role("button", name="Guardar gasto").click()
+    expect(traveler.get_by_role("status")).to_contain_text("Gasto guardado.")
+    all_sent(traveler)
+    traveler.get_by_role("link", name="Peaje").click()
+    seen_photos(traveler, 1)
+
+
+def left_photos(page, count):
+    """Wait until the phone keeps this many photos."""
+    kept = """() => new Promise((resolve) => {
+        indexedDB.open("lleno").onsuccess = ({ target: { result: database } }) => {
+            const asked = database.transaction("photos").objectStore("photos").count();
+            asked.onsuccess = () => { database.close(); resolve(asked.result); };
+        };
+    })"""
+    for _ in range(100):
+        if page.evaluate(kept) == count:
+            return
+        page.wait_for_timeout(50)
+    pytest.fail(f"The phone does not keep {count} photos")
+
+
+def test_the_photos_of_a_deleted_expense_are_not_sent_and_leave_the_phone(traveler, photo):
+    sent = []
+    traveler.on("request", lambda request: sent.append(request.url) if "/fotos/" in request.url else None)
+    set_offline(traveler, True)
+    open_photos(traveler)
+    traveler.get_by_role("link", name="Peaje").click()
+    traveler.get_by_label("Importe en €").fill("1")
+    traveler.get_by_label("Hacer o elegir fotos").set_input_files(photo)
+    expect(traveler.get_by_role("button", name="Quitar foto 1")).to_be_visible()
+    traveler.get_by_role("button", name="Guardar gasto").click()
+    traveler.get_by_role("link", name="Peaje").click()
+    traveler.get_by_text("Borrar gasto", exact=True).click()
+    traveler.get_by_role("button", name="Sí, borrar").click()
+    set_offline(traveler, False)
+    all_sent(traveler)
+    left_photos(traveler, 1)
+    traveler.clock.set_fixed_time(datetime.now(UTC) + timedelta(days=2))
+    traveler.goto("/")
+    left_photos(traveler, 0)
+    assert sent == []
 
 
 def test_discarding_the_photos_asks_first(traveler, photo):

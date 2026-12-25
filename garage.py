@@ -7,7 +7,7 @@ server has another one, somebody changed the same from another phone and nothing
 import json
 import sqlite3
 
-from store import Store
+from store import DAY, Store
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS vehicles (
@@ -43,13 +43,25 @@ CREATE TABLE IF NOT EXISTS expenses (
     note TEXT NOT NULL,
     UNIQUE (vehicle_id, form_id)
 );
+CREATE TABLE IF NOT EXISTS photos (
+    user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    code TEXT NOT NULL,  -- Made up by the phone. The expenses say which ones are theirs
+    data BLOB NOT NULL,
+    was_used INTEGER NOT NULL DEFAULT 0,  -- Some expense has had it
+    added_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, code)
+);
 -- Version 0.2 had a kind for electric charges. Nothing could show them now.
 UPDATE expenses SET kind = 'otro' WHERE kind = 'recarga';
 """
-# Version 0.2 did not have them.
+# The first versions did not have them.
 NEW_COLUMNS = {
     "vehicles": {"code": "TEXT NOT NULL DEFAULT ''", "version": "TEXT NOT NULL DEFAULT '1'"},
-    "expenses": {"version": "TEXT NOT NULL DEFAULT '1'"},
+    "expenses": {
+        "version": "TEXT NOT NULL DEFAULT '1'",
+        # Version 0.5 did not have it. It is a JSON list of codes.
+        "photos": "TEXT NOT NULL DEFAULT '[]'",
+    },
 }
 GIVE_CODES = "UPDATE vehicles SET code = lower(hex(randomblob(16))) WHERE code = ''"
 VEHICLES = """
@@ -58,7 +70,7 @@ FROM vehicles WHERE user_id = ? ORDER BY id
 """
 EXPENSES = """
 SELECT form_id AS code, expenses.version, vehicles.code AS vehicle, kind, day, cents, expenses.km, hundredths, price,
-    is_full, work, place, note
+    is_full, work, place, note, photos
 FROM expenses JOIN vehicles ON vehicles.id = vehicle_id WHERE user_id = ? ORDER BY expenses.id
 """
 FIND = {
@@ -80,9 +92,9 @@ INSERT INTO vehicles (
 """,
     "expense": """
 INSERT INTO expenses (
-    vehicle_id, form_id, version, kind, day, cents, km, hundredths, price, is_full, work, place, note
+    vehicle_id, form_id, version, kind, day, cents, km, hundredths, price, is_full, work, place, note, photos
 ) SELECT
-    id, :code, :version, :kind, :day, :cents, :km, :hundredths, :price, :is_full, :work, :place, :note
+    id, :code, :version, :kind, :day, :cents, :km, :hundredths, :price, :is_full, :work, :place, :note, coalesce(:photos, '[]')
 FROM vehicles WHERE code = :vehicle AND user_id = :user_id
 """,
 }
@@ -97,10 +109,22 @@ WHERE id = :id
     "expense": """
 UPDATE expenses SET
     version = :version, kind = :kind, day = :day, cents = :cents, km = :km, hundredths = :hundredths, price = :price,
-    is_full = :is_full, work = :work, place = :place, note = :note
+    is_full = :is_full, work = :work, place = :place, note = :note,
+    photos = coalesce(:photos, photos)
 WHERE id = :id
 """,
 }
+USED_PHOTOS = """
+SELECT value FROM expenses JOIN vehicles ON vehicles.id = vehicle_id, json_each(expenses.photos) WHERE user_id = :user_id
+"""
+MARK_PHOTOS = f"UPDATE photos SET was_used = 1 WHERE user_id = :user_id AND code IN ({USED_PHOTOS})"
+# A photo arrives before its expense, so the new ones wait for a while.
+FORGET_PHOTOS = f"""
+DELETE FROM photos WHERE user_id = :user_id AND (was_used OR added_at <= :long_ago) AND code NOT IN ({USED_PHOTOS})
+"""
+PHOTO_WAITS = 30 * DAY
+# About one gigabyte for each user, so that nobody fills the disk of the others.
+MAX_PHOTOS_OF_USER = 2000
 # Version of what is not in the server.
 NOTHING = ""
 
@@ -110,7 +134,7 @@ class Garage:
 
     def __init__(self, store: Store):
         """Add to the database the tables and columns that are missing."""
-        self.connect = store.connect
+        self.connect, self.now = store.connect, store.now
         with self.connect() as db:
             db.executescript(SCHEMA)
             for table, columns in NEW_COLUMNS.items():
@@ -129,31 +153,65 @@ class Garage:
             expenses = db.execute(EXPENSES, (user_id,)).fetchall()
         return {
             "vehicles": [{**row, "parts": json.loads(row["parts"])} for row in vehicles],
-            "expenses": [{**row, "is_full": bool(row["is_full"])} for row in expenses],
+            "expenses": [
+                {**row, "is_full": bool(row["is_full"]), "photos": json.loads(row["photos"])} for row in expenses
+            ],
         }
+
+    def add_photo(self, user_id: int, code: str, data: bytes) -> bool:
+        """Save a photo, or return False if the user has too many. The phone may send the same one again."""
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            count = db.execute(
+                "SELECT count(*) FROM photos WHERE user_id = ? AND code != ?", (user_id, code)
+            ).fetchone()[0]
+            if count >= MAX_PHOTOS_OF_USER:
+                return False
+            db.execute(
+                "INSERT OR IGNORE INTO photos (user_id, code, data, added_at) VALUES (?, ?, ?, ?)",
+                (user_id, code, data, self.now()),
+            )
+        return True
+
+    def photo(self, user_id: int, code: str) -> bytes | None:
+        """Return a photo of a user."""
+        with self.connect() as db:
+            found = db.execute("SELECT data FROM photos WHERE user_id = ? AND code = ?", (user_id, code)).fetchone()
+        return found["data"] if found else None
 
     def apply(self, user_id: int, change: dict) -> bool:
         """Save a change of a user, or return False if it would overwrite or lose something it does not know."""
-        kind, value = change["type"], change["value"]
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            current = db.execute(FIND[kind], (user_id, change["code"])).fetchone()
-            version = current["version"] if current else NOTHING
-            # The phone sends it again when it could not hear the answer.
-            if version == (NOTHING if value is None else change["version"]):
-                return True
-            if version not in change["bases"]:
-                return False
-            if value is None:
-                return delete(db, kind, dict(current), change)
-            row = {**value, "user_id": user_id, "code": change["code"], "version": change["version"]}
-            if kind == "vehicle":
-                row["parts"] = json.dumps(value["parts"])
-            if current:
-                db.execute(CHANGE[kind], {**row, "id": current["id"]})
-                return True
-            # The vehicle of an expense may have been deleted from another phone.
-            return db.execute(ADD[kind], row).rowcount == 1
+            is_saved = save(db, user_id, change)
+            owner = {"user_id": user_id, "long_ago": self.now() - PHOTO_WAITS}
+            db.execute(MARK_PHOTOS, owner)
+            db.execute(FORGET_PHOTOS, owner)
+        return is_saved
+
+
+def save(db: sqlite3.Connection, user_id: int, change: dict) -> bool:
+    """Save a change inside a transaction."""
+    kind, value = change["type"], change["value"]
+    current = db.execute(FIND[kind], (user_id, change["code"])).fetchone()
+    version = current["version"] if current else NOTHING
+    # The phone sends it again when it could not hear the answer.
+    if version == (NOTHING if value is None else change["version"]):
+        return True
+    if version not in change["bases"]:
+        return False
+    if value is None:
+        return delete(db, kind, dict(current), change)
+    row = {**value, "user_id": user_id, "code": change["code"], "version": change["version"]}
+    if kind == "vehicle":
+        row["parts"] = json.dumps(value["parts"])
+    elif value["photos"] is not None:
+        row["photos"] = json.dumps(value["photos"])
+    if current:
+        db.execute(CHANGE[kind], {**row, "id": current["id"]})
+        return True
+    # The vehicle of an expense may have been deleted from another phone.
+    return db.execute(ADD[kind], row).rowcount == 1
 
 
 def delete(db: sqlite3.Connection, kind: str, current: dict, change: dict) -> bool:

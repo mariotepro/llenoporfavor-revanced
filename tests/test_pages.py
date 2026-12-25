@@ -4,7 +4,7 @@ import json
 import sqlite3
 
 import pytest
-from conftest import CAR, TOLL, ago, changed
+from conftest import CAR, JPEG, TOLL, ago, changed
 
 import pages
 from garage import Garage
@@ -29,7 +29,7 @@ def test_the_app_is_the_same_for_everybody(signed_in, stranger):
     assert catalog["limits"]["parts"] == 40
 
 
-@pytest.mark.parametrize("path", ["/sesion", "/sincronizar", "/leer"])
+@pytest.mark.parametrize("path", ["/sesion", "/sincronizar", "/leer", "/fotos/one"])
 def test_the_app_is_told_where_to_sign_in(app, browser, admin, path):
     app.config["WTF_CSRF_ENABLED"] = False
     ask = browser.client.get if path == "/sesion" else browser.client.post
@@ -215,3 +215,73 @@ def test_the_data_of_version_0_2_are_kept(tmp_path):
     assert garage.everything(1) == data
     assert garage.apply(1, changed("vehicle", car, {**CAR, "name": "Golf"}, "new", ["1"]))
     assert garage.apply(1, changed("expense", "b", {**TOLL, "vehicle": car, "day": ago(0)}, "new", ["1"]))
+
+
+WITH_PHOTO = {**TOLL, "photos": ["one"]}
+
+
+@pytest.fixture
+def with_photo(signed_in, car):
+    """Code of an expense with a photo."""
+    assert signed_in.post("/fotos/one", data=JPEG).json == {"saved": True}
+    assert signed_in.change(changed("expense", "toll", WITH_PHOTO))["results"] == SAVED
+    return "toll"
+
+
+def test_only_the_owner_sees_a_photo(signed_in, stranger, with_photo):
+    answer = signed_in.get("/fotos/one")
+    assert (answer.data, answer.mimetype, answer.headers["Cache-Control"]) == (JPEG, "image/jpeg", "no-store")
+    assert signed_in.change()["data"]["expenses"][0]["photos"] == ["one"]
+    assert stranger.get("/fotos/one").status_code == 404
+    # Knowing the code of another person is not enough to delete or replace the photo.
+    stranger.change(changed("vehicle", "car", CAR), changed("expense", "toll", WITH_PHOTO))
+    stranger.change(changed("expense", "toll", None, "two", ["one"]))
+    assert stranger.post("/fotos/one", data=JPEG + b"other").json == {"saved": True}
+    assert signed_in.get("/fotos/one").data == JPEG
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        changed("expense", "toll", TOLL, "two", ["one"]),
+        changed("expense", "toll", None, "two", ["one"]),
+        changed("vehicle", "car", None, "two", ["one"], expenses=1),
+    ],
+)
+def test_a_photo_is_deleted_with_its_expense(signed_in, with_photo, change):
+    assert signed_in.change(change)["results"] == SAVED
+    assert signed_in.get("/fotos/one").status_code == 404
+
+
+def test_an_old_version_of_the_app_keeps_the_photos(signed_in, with_photo):
+    old = {field: value for field, value in TOLL.items() if field != "photos"}
+    change = changed("expense", "toll", {**old, "cents": 1}, "two", ["one"])
+    [saved] = signed_in.change(change, changed("expense", "new", old))["data"]["expenses"][:1]
+    assert (saved["cents"], saved["photos"]) == (1, ["one"])
+    assert signed_in.get("/fotos/one").data == JPEG
+
+
+def test_a_photo_waits_for_its_expense_but_not_forever(signed_in, car, clock):
+    signed_in.post("/fotos/one", data=JPEG)
+    signed_in.change(changed("expense", "toll", TOLL))
+    assert signed_in.get("/fotos/one").data == JPEG
+    clock.now += 30 * 24 * 60 * 60
+    signed_in.change(changed("expense", "other", TOLL))
+    assert signed_in.get("/fotos/one").status_code == 404
+
+
+@pytest.mark.parametrize(("code", "data"), [("one", b"<svg>"), ("one", b""), ("x" * 41, JPEG)])
+def test_what_is_not_a_photo_is_not_saved(signed_in, code, data):
+    assert signed_in.post(f"/fotos/{code}", data=data).json == {"saved": False}
+    assert signed_in.get(f"/fotos/{code}").status_code == 404
+
+
+def test_a_huge_photo_is_not_saved(signed_in):
+    assert signed_in.post("/fotos/one", data=JPEG + b"x" * 600 * 1024).status_code == 413
+
+
+def test_nobody_fills_the_disk(signed_in, stranger, monkeypatch):
+    monkeypatch.setattr("garage.MAX_PHOTOS_OF_USER", 1)
+    answers = [signed_in.post(f"/fotos/{code}", data=JPEG).json["saved"] for code in ("one", "two", "one")]
+    assert answers == [True, False, True]
+    assert stranger.post("/fotos/one", data=JPEG).json == {"saved": True}

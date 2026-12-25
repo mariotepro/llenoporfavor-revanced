@@ -1,11 +1,22 @@
 // Sends the changes of the phone to the server and brings what other phones have changed.
 
 import { receive, toSend } from "./copy.js";
-import { currentUser, enter, forgetCopy, readCopy, updateCopy } from "./store.js";
+import {
+  currentUser,
+  enter,
+  forgetCopy,
+  forgetUnusedPhotos,
+  keepRefusedPhoto,
+  keepSentPhoto,
+  photoOf,
+  readCopy,
+  unsentPhotos,
+  updateCopy,
+} from "./store.js";
 
 const TIMEOUT_MS = 10_000;
-// Claude takes a while to read the photos.
-const READING_TIMEOUT_MS = 60_000;
+// The photos are big, and Claude takes a while to read them.
+const PHOTOS_TIMEOUT_MS = 60_000;
 const MAX_ROUNDS = 50;
 const SIGN_IN = "/entrar";
 const CHANGE_PASSWORD = "/contrasena";
@@ -54,6 +65,32 @@ async function sendChanges(token) {
   return changes.length > 0 || received.data !== null;
 }
 
+// The photos go before their expenses, so the server never waits for one.
+async function sendPhotos(token) {
+  const used = photosInUse(await readCopy());
+  for (const photo of (await unsentPhotos()).filter(({ code }) => used.has(code))) {
+    const options = { method: "POST", headers: { "X-CSRFToken": token }, body: photo.blob };
+    const { saved } = await (await call(`/fotos/${photo.code}`, options, PHOTOS_TIMEOUT_MS)).json();
+    await (saved ? keepSentPhoto(photo.code, photo.blob) : keepRefusedPhoto(photo));
+  }
+}
+
+function photosInUse({ expenses, changes }) {
+  const all = [...expenses, ...changes.map((change) => change.value)];
+  return new Set(all.flatMap((value) => value?.photos ?? []));
+}
+
+// Returns a photo of an expense. Those of other phones are brought the first time that they are seen.
+export async function openPhoto(code) {
+  const kept = await photoOf(code);
+  if (kept) {
+    return kept;
+  }
+  const photo = await (await call(`/fotos/${code}`, {}, PHOTOS_TIMEOUT_MS)).blob();
+  await keepSentPhoto(code, photo).catch((error) => console.warn("Photo not kept", error));
+  return photo;
+}
+
 async function exchange() {
   const { user, token, files } = await session();
   // The changes of a person never go to the account of another.
@@ -65,9 +102,11 @@ async function exchange() {
   let hasNews = false;
   let rounds = 0;
   do {
+    await sendPhotos(token);
     hasNews = (await sendChanges(token)) || hasNews;
     rounds += 1;
   } while (rounds < MAX_ROUNDS && (await readCopy()).changes.some((change) => !change.problem));
+  await forgetUnusedPhotos(photosInUse(await readCopy()));
   return hasNews;
 }
 
@@ -104,7 +143,7 @@ export async function askClaude(photos, vehicle) {
   photos.forEach((photo) => form.append("photos", photo, "foto.jpg"));
   form.append("fuel", vehicle.fuel);
   form.append("km", vehicle.last_km || "");
-  return (await send("/leer", form, {}, READING_TIMEOUT_MS)).json();
+  return (await send("/leer", form, {}, PHOTOS_TIMEOUT_MS)).json();
 }
 
 export async function closeSession() {

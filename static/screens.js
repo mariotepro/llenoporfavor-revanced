@@ -375,6 +375,7 @@ const FIELDS = {
   work: ["Qué se ha hecho", same],
   place: ["Sitio", same],
   note: ["Nota", same],
+  photos: ["Fotos", (codes = []) => show(codes.length)],
 };
 
 function differences(mine, other) {

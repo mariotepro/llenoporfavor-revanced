@@ -43,6 +43,7 @@ TOLL = {
     "work": "",
     "place": "",
     "note": "",
+    "photos": [],
 }
 OTHER_PASSWORD = "cuatro nubes de verano"
 READ = {
@@ -208,6 +209,9 @@ def today(monkeypatch):
 def garage(app):
     """Vehicles and expenses of the app."""
     return app.config["GARAGE"]
+
+
+JPEG = b"\xff\xd8\xffphoto"
 
 
 def changed(kind, code, value, version="one", bases=("",), **more):

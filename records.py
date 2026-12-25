@@ -35,6 +35,7 @@ LIMITS = {
     "short": 80,
     "long": 2000,
     "parts": 40,
+    "photos": 5,
 }
 FIRST_DAY = "1950-01-01"
 LAST_DAY = "2100-01-01"
@@ -93,6 +94,16 @@ def parts(value: dict) -> list[list[str]]:
     return [[text({"part": one}, "part", "short") for one in pair] for pair in pairs]
 
 
+def photos(value: dict) -> list[str] | None:
+    """Return the codes of the photos, or None if the phone has an old version of the app that does not know them."""
+    codes = value.get("photos")
+    if codes is None:
+        return None
+    if not isinstance(codes, list) or len(codes) > LIMITS["photos"]:
+        raise Wrong("photos")
+    return [text({"photos": code}, "photos", "code") for code in codes]
+
+
 def vehicle(value: dict) -> dict:
     """Return the data of a vehicle."""
     if not text(value, "name", "name"):
@@ -137,4 +148,5 @@ def expense(value: dict) -> dict:
         "work": text(value, "work", "short") if group == UPKEEP else "",
         "place": text(value, "place", "short"),
         "note": text(value, "note", "long"),
+        "photos": photos(value),
     }
