@@ -80,7 +80,8 @@ async function run() {
     isAsked = false;
     try {
       hasNews = (await exchange()) || hasNews;
-      connection.isReachable = true;
+      // The coverage may have been lost just after the last answer.
+      connection.isReachable = navigator.onLine;
     } catch (error) {
       console.warn("The server does not answer", error);
       connection.isReachable = false;
