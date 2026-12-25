@@ -34,7 +34,7 @@ function entry({ href, art, title, under, detail, value, below, isUrgent }) {
 
 export const titleOf = (expense) => expense.work || nameOf(expense.kind);
 
-// While searching, each expense also shows the line of its note that has been found.
+// While searching, each expense also shows the lines of its note that have been found.
 export function expenseList(expenses, vehicles, wanted = "") {
   const owners = new Map(vehicles.map((v) => [v.code, v]));
   const rows = expenses.map((e) =>

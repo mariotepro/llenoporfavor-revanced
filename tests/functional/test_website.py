@@ -367,7 +367,7 @@ def test_the_summary_of_an_invoice_is_found_without_coverage(traveler, photo, cl
     set_offline(traveler, True)
     entry = traveler.get_by_role("link", name="Revisión")
     traveler.get_by_label("Buscar gastos").fill("FRENO bujias")
-    expect(entry).to_contain_text("Bujías")
+    expect(entry).to_contain_text("Bujías · Deducido: pastillas de freno delanteras")
     traveler.get_by_label("Buscar gastos").fill("embrague")
     expect(traveler.get_by_text("No hay gastos que coincidan.")).to_be_visible()
     traveler.get_by_label("Buscar gastos").fill("")

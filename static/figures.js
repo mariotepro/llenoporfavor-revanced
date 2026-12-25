@@ -155,8 +155,9 @@ export function matches(text, wanted) {
   return wordsOf(wanted).every((word) => inside.includes(word));
 }
 
-// Returns the first line of a note with a word that is searched.
+// Returns the lines of a note with some word that is searched.
 export function excerpt(note, wanted) {
   const words = wordsOf(wanted);
-  return note.split("\n").find((line) => words.some((word) => plain(line).includes(word))) ?? "";
+  const lines = note.split("\n").filter((line) => words.some((word) => plain(line).includes(word)));
+  return lines.join(" · ");
 }
