@@ -20,6 +20,8 @@ import web
 
 ROOT = Path(__file__).parents[2]
 START_SECONDS = 10
+# In another time zone, the receipts of today would be from tomorrow for an hour or two.
+PHONE = {"viewport": {"width": 320, "height": 640}, "timezone_id": str(figures.ZONE)}
 LAUNCH = "import sys, web; web.PORT = int(sys.argv[1]); web.main()"
 
 
@@ -91,7 +93,7 @@ def new_phone(browser, address):
     problems, contexts = [], []
 
     def create():
-        contexts.append(browser.new_context(base_url=address, viewport={"width": 320, "height": 640}))
+        contexts.append(browser.new_context(**PHONE, base_url=address))
         page = contexts[-1].new_page()
         page.on("console", lambda message: is_problem(message) and problems.append(message.text))
         page.on("pageerror", lambda error: problems.append(str(error)))
@@ -442,7 +444,7 @@ def travelers(browser, address, phone):
     contexts, problems = [], []
 
     def create():
-        contexts.append(browser.new_context(base_url=address, viewport={"width": 320, "height": 640}))
+        contexts.append(browser.new_context(**PHONE, base_url=address))
         page = contexts[-1].new_page()
         page.on("pageerror", lambda error: problems.append(str(error)))
         enter(page)
