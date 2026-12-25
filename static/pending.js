@@ -83,6 +83,7 @@ function showPhotos(place, photos, name, onTap) {
     button.addEventListener("click", () => onTap(index, button));
     return button;
   });
+  place.querySelectorAll("img").forEach((old) => URL.revokeObjectURL(old.src));
   place.replaceChildren(...buttons);
 }
 
@@ -186,11 +187,12 @@ function send(item) {
       return input;
     }),
   );
-  const files = one("[type=file]", form);
-  if (item.fields) {
-    files.remove();
-  } else {
+  if (!item.fields) {
+    const files = document.createElement("input");
+    files.type = "file";
+    files.multiple = true;
     attach(files, item.photos);
+    form.append(files);
   }
   form.submit();
 }
@@ -262,8 +264,13 @@ function prepareOffline(form) {
     const { vehicle: id, ...fields } = Object.fromEntries(new FormData(form));
     const item = { id: crypto.randomUUID(), vehicle: id, name: vehicle.selectedOptions[0].text };
     const typed = { title: kind.selectedOptions[0].text, fields: { ...fields, day: today(), is_full: "on" } };
-    await keep(photos.length ? { ...item, photos } : { ...item, ...typed });
-    location.reload();
+    try {
+      await keep(photos.length ? { ...item, photos } : { ...item, ...typed });
+      location.reload();
+    } catch (error) {
+      console.warn("The expense is not kept in this phone", error);
+      one("[data-not-kept]", form).hidden = false;
+    }
   });
 }
 
@@ -274,7 +281,7 @@ function prepare(selector, action) {
   }
 }
 
-forgetSaved().catch((error) => console.warn("Not kept in this phone", error));
+prepare("body", forgetSaved);
 prepare("[data-vehicles]", ({ dataset }) => rememberVehicles(dataset));
 prepare("[data-read]", prepareReading);
 prepare("[data-keep]", prepareSaving);

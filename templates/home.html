@@ -6,7 +6,7 @@
   <h1>Lleno, por favor</h1>
   <a href="{{ url_for('accounts.account') }}">Tu cuenta</a>
 </div>
-<form method="post" enctype="multipart/form-data" data-send="{{ url_for('pages.review', vehicle_id=0) }}" hidden>{{ csrf() }}<input type="file" name="photos" multiple></form>
+<form method="post" enctype="multipart/form-data" data-send="{{ url_for('pages.review', vehicle_id=0) }}" hidden>{{ csrf() }}</form>
 {{ pending_list() }}
 <div data-vehicles="{{ vehicles|map(attribute='name')|list|tojson|forceescape }}" data-ids="{{ vehicles|map(attribute='id')|list|tojson }}" hidden></div>
 {% if not vehicles %}

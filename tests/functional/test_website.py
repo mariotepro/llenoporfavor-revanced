@@ -354,6 +354,16 @@ def test_an_expense_written_without_coverage_is_reviewed_later(traveler, claude)
     assert claude.asked == []
 
 
+def test_the_phone_has_no_room_for_the_expense(traveler):
+    traveler.context.set_offline(True)
+    traveler.goto("/")
+    traveler.evaluate("IDBObjectStore.prototype.put = () => { throw new Error('Full'); }")
+    traveler.get_by_label("Importe en €").fill("6,40")
+    traveler.get_by_role("button", name="Guardar en este móvil").click()
+    expect(traveler.get_by_role("alert")).to_contain_text("No hemos podido guardarlo")
+    expect(traveler.get_by_label("Importe en €")).to_have_value("6,40")
+
+
 def test_losing_the_coverage_while_saving_loses_nothing(traveler):
     traveler.goto("/apuntar/1/peaje")
     traveler.get_by_label("Importe en €").fill("6,40")
