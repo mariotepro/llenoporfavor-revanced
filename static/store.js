@@ -8,6 +8,7 @@ const USER = "user";
 // The photos of the expenses share their place with those that wait to be read, whose codes go before these.
 const UNSENT = "~1";
 const SENT = "~2";
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 function finished(request) {
   return new Promise((resolve, reject) => {
@@ -75,7 +76,7 @@ export const forgetPhotos = (id) => ask(PHOTOS, (store) => store.delete(id), "re
 
 // Keeps a photo of an expense until the server has it.
 export const keepPhoto = (code, blob) =>
-  ask(PHOTOS, (store) => store.put({ id: UNSENT + code, user: currentUser(), code, blob }), "readwrite");
+  ask(PHOTOS, (store) => store.put({ id: UNSENT + code, user: currentUser(), at: Date.now(), code, blob }), "readwrite");
 
 // Keeps a photo that the server also has, to see it without coverage.
 export async function keepSentPhoto(code, blob) {
@@ -97,10 +98,11 @@ export async function unsentPhotos() {
   return all.filter((photo) => photo.user === currentUser() && !photo.isRefused);
 }
 
-// Forgets the photos that no expense has any more.
+// Forgets the photos that no expense has any more. A photo is kept before its expense, so the unsent ones wait for a day.
 export async function forgetUnusedPhotos(used) {
-  const sent = await ask(PHOTOS, (store) => store.getAllKeys(IDBKeyRange.lowerBound(SENT)));
-  for (const id of sent.filter((one) => !used.has(one.slice(SENT.length)))) {
+  const all = await ask(PHOTOS, (store) => store.getAll(IDBKeyRange.lowerBound(UNSENT)));
+  const isOld = ({ id, user, at }) => id >= SENT || (user === currentUser() && at < Date.now() - DAY_MS);
+  for (const { id } of all.filter((photo) => !used.has(photo.code) && isOld(photo))) {
     await forgetPhotos(id);
   }
 }

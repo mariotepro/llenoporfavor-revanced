@@ -67,7 +67,8 @@ async function sendChanges(token) {
 
 // The photos go before their expenses, so the server never waits for one.
 async function sendPhotos(token) {
-  for (const photo of await unsentPhotos()) {
+  const used = photosInUse(await readCopy());
+  for (const photo of (await unsentPhotos()).filter(({ code }) => used.has(code))) {
     const options = { method: "POST", headers: { "X-CSRFToken": token }, body: photo.blob };
     const { saved } = await (await call(`/fotos/${photo.code}`, options, PHOTOS_TIMEOUT_MS)).json();
     await (saved ? keepSentPhoto(photo.code, photo.blob) : keepRefusedPhoto(photo));

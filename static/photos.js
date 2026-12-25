@@ -70,7 +70,7 @@ export function picker({ saved = [], button = "label.button", onChange = () => {
       ),
     );
   const refresh = () => {
-    chosen.replaceChildren(...photos.map(show));
+    chosen.replaceChildren(...photos.map((photo, index) => show(photo, index)));
     onChange(photos);
   };
   const add = async (files) => {

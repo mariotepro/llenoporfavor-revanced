@@ -8,6 +8,7 @@ import socket
 import subprocess
 import sys
 import time
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -757,6 +758,43 @@ def test_a_photo_that_the_server_refuses_does_not_stop_the_rest(traveler, photo)
     all_sent(traveler)
     traveler.get_by_role("link", name="Peaje").click()
     seen_photos(traveler, 1)
+
+
+def left_photos(page, count):
+    """Wait until the phone keeps this many photos."""
+    kept = """() => new Promise((resolve) => {
+        indexedDB.open("lleno").onsuccess = ({ target: { result: database } }) => {
+            const asked = database.transaction("photos").objectStore("photos").count();
+            asked.onsuccess = () => { database.close(); resolve(asked.result); };
+        };
+    })"""
+    for _ in range(100):
+        if page.evaluate(kept) == count:
+            return
+        page.wait_for_timeout(50)
+    pytest.fail(f"The phone does not keep {count} photos")
+
+
+def test_the_photos_of_a_deleted_expense_are_not_sent_and_leave_the_phone(traveler, photo):
+    sent = []
+    traveler.on("request", lambda request: sent.append(request.url) if "/fotos/" in request.url else None)
+    set_offline(traveler, True)
+    open_photos(traveler)
+    traveler.get_by_role("link", name="Peaje").click()
+    traveler.get_by_label("Importe en €").fill("1")
+    traveler.get_by_label("Hacer o elegir fotos").set_input_files(photo)
+    expect(traveler.get_by_role("button", name="Quitar foto 1")).to_be_visible()
+    traveler.get_by_role("button", name="Guardar gasto").click()
+    traveler.get_by_role("link", name="Peaje").click()
+    traveler.get_by_text("Borrar gasto", exact=True).click()
+    traveler.get_by_role("button", name="Sí, borrar").click()
+    set_offline(traveler, False)
+    all_sent(traveler)
+    left_photos(traveler, 1)
+    traveler.clock.set_fixed_time(datetime.now(UTC) + timedelta(days=2))
+    traveler.goto("/")
+    left_photos(traveler, 0)
+    assert sent == []
 
 
 def test_discarding_the_photos_asks_first(traveler, photo):
