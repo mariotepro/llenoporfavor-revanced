@@ -147,17 +147,32 @@ export function per100Km(trips) {
 }
 
 const plain = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-const wordsOf = (text) => plain(text).split(/\s+/).filter(Boolean);
+// Without their endings, "cambiar" and "cambio" are the same. The short words stay whole.
+const ENDINGS = /^(.{4,}?)(?:aciones|acion|iones|cion|ion|ados|adas|ado|ada|ar|er|ir|os|as|es|o|a|e|s)$/;
+const rootOf = (word) => word.replace(ENDINGS, "$1");
+const SAME_THING = [
+  ["rued", "neumatic", "cubiert"],
+  ["escobill", "limpiaparabris"],
+  ["bombill", "lampar"],
+];
+// Words that do not help to find anything, because almost every work is a change.
+const EMPTY_WORDS = new Set(["cambi", "sustitu", "reemplaz", "de", "del", "el", "la", "los", "las", "un", "una", "y"]);
 
-// Whether a text has every word that is searched, with or without accents.
-export function matches(text, wanted) {
-  const inside = plain(text);
-  return wordsOf(wanted).every((word) => inside.includes(word));
+// Returns, for each word that is searched, the roots that are good for it.
+function rootsOf(wanted) {
+  const roots = plain(wanted).split(/\s+/).filter(Boolean).map(rootOf);
+  const useful = roots.filter((root) => !EMPTY_WORDS.has(root));
+  return (useful.length ? useful : roots).map((root) => SAME_THING.find((same) => same.includes(root)) ?? [root]);
 }
+
+const hasSome = (text, roots) => roots.some((root) => plain(text).includes(root));
+
+// Whether a text has every word that is searched, or another that means the same.
+export const matches = (text, wanted) => rootsOf(wanted).every((roots) => hasSome(text, roots));
 
 // Returns the lines of a note with some word that is searched.
 export function excerpt(note, wanted) {
-  const words = wordsOf(wanted);
-  const lines = note.split("\n").filter((line) => words.some((word) => plain(line).includes(word)));
+  const words = rootsOf(wanted);
+  const lines = note.split("\n").filter((line) => words.some((roots) => hasSome(line, roots)));
   return lines.join(" · ");
 }

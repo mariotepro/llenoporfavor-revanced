@@ -1,6 +1,6 @@
 services:
   llenoporfavor:
-    image: ${LLENO_REGISTRY:?}/llenoporfavor:0.6
+    image: ${LLENO_REGISTRY:?}/llenoporfavor:0.7
     init: true  # So that it stops at once
     restart: unless-stopped
     read_only: true

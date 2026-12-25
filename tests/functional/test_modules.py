@@ -62,6 +62,41 @@ def expense(day="2027-01-10", cents=1000, **values):
     return {"day": day, "cents": cents, **empty, "work": "", "place": "", "note": "", **values}
 
 
+TIRE = "Neumáticos\nOpenbikes\nNeumático Dunlop 120-70/17, 1 unidad"
+OIL = "Mantenimiento\nAceite y filtros\nTaller\nAceite 5W30, 5 litros\nBujías"
+
+
+@pytest.mark.parametrize(
+    ("text", "wanted", "is_found"),
+    [
+        (TIRE, "cambiar rueda", True),
+        (TIRE, "Cambio de las ruedas", True),
+        (TIRE, "cubiertas dunlop", True),
+        (TIRE, "neum", True),
+        (TIRE, "120-70/17", True),
+        (TIRE, "cambiar aceite", False),
+        (TIRE, "rueda michelin", False),
+        (OIL, "bujia", True),
+        (OIL, "sustitución del filtro", True),
+        (OIL, "5w30", True),
+        (OIL, "rueda", False),
+        (OIL, "cambio", False),
+        ("Reparación\nCambio de batería", "cambiar", True),
+        ("Reparación\nCambio de batería", "reparar baterias", True),
+        ("Lámpara de cruce", "bombillas", True),
+        ("Escobillas", "limpiaparabrisas", True),
+        (OIL, " ", True),
+    ],
+)
+def test_search_with_other_words(figures, text, wanted, is_found):
+    assert figures("matches", text, wanted) is is_found
+
+
+def test_only_the_lines_that_match_are_shown(figures):
+    assert figures("excerpt", "Válvula\nNeumático Dunlop\nEquilibrado", "cambiar rueda") == "Neumático Dunlop"
+    assert figures("excerpt", "Válvula", "") == ""
+
+
 @pytest.mark.parametrize(
     ("text", "decimals", "number"),
     [

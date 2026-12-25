@@ -382,6 +382,20 @@ def test_the_summary_of_an_invoice_is_found_without_coverage(traveler, photo, cl
     expect(traveler.get_by_text("No hay mantenimientos que coincidan.")).to_be_visible()
 
 
+def test_a_tire_is_found_as_a_change_of_wheels(traveler, photo, claude):
+    claude.said.update(INVOICE, kind="neumaticos", work="Cambio de ruedas", note="Neumático 120/70", doubtful=["work"])
+    open_photos(traveler)
+    traveler.get_by_label("Hacer o elegir fotos").set_input_files(photo)
+    traveler.get_by_role("button", name="Leer las fotos").click()
+    expect(traveler.get_by_role("heading", name="Revisa esto")).to_be_visible()
+    expect(traveler.get_by_label("Qué se ha hecho")).to_have_value("Cambio de ruedas")
+    traveler.get_by_role("button", name="Guardar gasto").click()
+    expect(traveler.get_by_role("status")).to_contain_text("Gasto guardado.")
+    traveler.goto("/gastos")
+    traveler.get_by_label("Buscar gastos").fill("cambiar rueda")
+    expect(traveler.get_by_role("link", name="Cambio de ruedas")).to_contain_text("Neumático 120/70")
+
+
 def test_a_deduced_summary_is_checked_before_saving(phone, photo, claude):
     claude.said.update(INVOICE, doubtful=["note"])
     open_photos(phone)
