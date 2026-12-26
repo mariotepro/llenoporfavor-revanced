@@ -700,10 +700,42 @@ progress::-moz-progress-bar {
   display: none;
 }
 
-/* With photos, the next step is to read them. */
-.button:has(+ .photos:not(:empty)) {
-  background: none;
-  color: #fff;
+.sources .button {
+  grid-auto-flow: column;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 3.5rem;
+}
+
+.sources .icon {
+  width: 1.7rem;
+  height: 1.4rem;
+}
+
+.sources .button:active,
+.first .sources .button:first-child {
+  background: #fff;
+  color: #000;
+}
+
+.first .photos,
+.photos:has(+ .retake[open]) {
+  display: none;
+}
+
+/* What reads the photos is at the end of the screen, far from what adds them. */
+.draft {
+  grid-template-rows: 1fr auto;
+  min-height: calc(100dvh - 11rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+
+.draft .fields {
+  align-content: start;
+}
+
+.draft .foot {
+  display: grid;
+  gap: 0.6rem;
 }
 
 .photos figure {

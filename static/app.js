@@ -5,7 +5,7 @@ import { h, icon, spoken } from "./dom.js";
 import { chooseKind, editExpense, newExpense, review } from "./editors.js";
 import { editVehicle } from "./garage.js";
 import { about, chooseVehicle, conflicts, expenses, home, statistics, vehicle, vehicles } from "./screens.js";
-import { currentUser, forgetAll, forgetPhotos, myPhotos, readCopy, updateCopy } from "./store.js";
+import { currentUser, forgetAll, forgetPhotos, myDrafts, readCopy, updateCopy } from "./store.js";
 import { closeSession, connection, openWithForm, synchronize } from "./sync.js";
 
 const SCREENS = [
@@ -39,7 +39,7 @@ const NEEDS_COVERAGE = "Para esto hace falta cobertura. Prueba otra vez cuando l
 const root = document.getElementById("app");
 
 let copy = null;
-let photos = [];
+let drafts = [];
 let isForm = false;
 let hasChanges = false;
 // There is a new version of the app, which starts in the next page that is loaded.
@@ -65,14 +65,22 @@ async function settle(conflict, isMine) {
   void exchange();
 }
 
-async function discardPhotos(id) {
+async function discard(id) {
   await forgetPhotos(id);
   await refresh();
 }
 
 async function refresh() {
-  [copy, photos] = await Promise.all([readCopy(), myPhotos()]);
+  [copy, drafts] = await Promise.all([readCopy(), myDrafts()]);
   draw();
+}
+
+// The photos of a draft have been read. Whoever is somewhere else by now goes on with what they were doing.
+async function learn(id) {
+  drafts = await myDrafts();
+  if (["/", `/revisar/${id}`].includes(location.pathname)) {
+    draw();
+  }
 }
 
 function confirm(notice) {
@@ -80,7 +88,7 @@ function confirm(notice) {
 }
 
 async function go(path, notice) {
-  photos = await myPhotos();
+  drafts = await myDrafts();
   open(path);
   if (notice) {
     confirm(notice);
@@ -92,7 +100,7 @@ async function stay(notice) {
   confirm(notice);
 }
 
-const actions = { save, settle, discardPhotos, refresh, go, stay };
+const actions = { save, settle, discard, refresh, learn, go, stay };
 
 /* Account */
 
@@ -112,7 +120,7 @@ async function leave() {
 }
 
 function accountMenu({ name, is_admin: isAdmin }) {
-  const waiting = copy.changes.length + photos.length;
+  const waiting = copy.changes.length + drafts.length;
   const warning = h("p", { hidden: true }, "Hay cosas sin guardar en el servidor. Si sales ahora, se pierden.");
   const signOut = ({ target }) => {
     if (waiting && warning.hidden) {
@@ -218,7 +226,7 @@ function screenOf({ pathname, searchParams }) {
   }
   const [pattern, screen] = found;
   const params = pattern.exec(pathname).slice(1);
-  return screen({ ...view(copy), copy, photos, params, query: searchParams, actions }) ?? missing();
+  return screen({ ...view(copy), copy, drafts, params, query: searchParams, actions }) ?? missing();
 }
 
 function draw() {
@@ -357,7 +365,7 @@ async function begin() {
   // Without this, some browsers delete what is kept when they need room.
   void navigator.storage?.persist?.();
   if (currentUser()) {
-    [copy, photos] = await Promise.all([readCopy(), myPhotos()]);
+    [copy, drafts] = await Promise.all([readCopy(), myDrafts()]);
   }
   if (copy) {
     draw();
@@ -365,7 +373,7 @@ async function begin() {
   const isFirst = !copy;
   await exchange();
   if (isFirst && copy) {
-    photos = await myPhotos();
+    drafts = await myDrafts();
     draw();
   } else if (!copy) {
     explainStart("La primera vez hace falta cobertura. Comprueba tu conexión y prueba otra vez.");
