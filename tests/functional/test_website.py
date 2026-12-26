@@ -968,6 +968,20 @@ def test_a_draft_without_photos_goes_away(phone, photo):
     expect(phone.get_by_role("heading", name="Por revisar")).to_be_hidden()
 
 
+def test_a_draft_that_does_not_fit_in_the_phone(phone, photo, claude):
+    open_photos(phone)
+    phone.get_by_label("Hacer foto").set_input_files(photo)
+    expect(phone.get_by_role("button", name=READ)).to_be_visible()
+    phone.evaluate("() => { IDBObjectStore.prototype.put = () => { throw new Error('Full'); }; }")
+    phone.get_by_role("button", name="Rellenar a mano").click()
+    expect(phone.get_by_role("alert")).to_contain_text("No hemos podido guardarlo")
+    phone.get_by_label("Hacer foto").set_input_files(photo)
+    phone.get_by_role("button", name="Leer las 2 fotos").click()
+    phone.wait_for_timeout(300)
+    expect(phone.get_by_role("alert")).to_contain_text("No hemos podido guardarlo")
+    assert claude.asked == []
+
+
 def test_five_photos_at_most(phone, photo):
     open_photos(phone)
     phone.get_by_label("Abrir galería").set_input_files([photo] * 6)

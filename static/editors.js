@@ -396,6 +396,16 @@ async function read(draft, vehicle, actions) {
   actions.learn(draft.id);
 }
 
+// Does something after a touch, and says so if this phone could not keep it.
+const attempt = (problem, action) => async (event) => {
+  event.preventDefault();
+  try {
+    await action();
+  } catch (error) {
+    complain(problem, error);
+  }
+};
+
 // Lets the person add and remove photos of a draft, which is kept each time.
 function draftPhotos(draft, problem, onChange) {
   const saved = draft.photos.map((blob, index) => ({ code: `${draft.id}-${index}`, blob, isNew: true }));
@@ -405,7 +415,10 @@ function draftPhotos(draft, problem, onChange) {
     onChange();
     // Without photos nor data there is nothing to go on with.
     const isEmpty = !draft.photos.length && !draft.answer;
-    kept = kept.then(() => (isEmpty ? forgetPhotos(draft.id) : keepDraft(draft))).catch((error) => complain(problem, error));
+    const save = () => (isEmpty ? forgetPhotos(draft.id) : keepDraft(draft));
+    // It has to be tried again even if the previous one failed.
+    kept = kept.then(save, save);
+    kept.catch((error) => complain(problem, error));
   };
   const { photos, ready, fields } = picker({ saved, onChange: keep });
   const settled = async () => {
@@ -424,17 +437,16 @@ function unreadDraft(draft, vehicle, actions) {
     button.hidden = !catalog.reads || length === 0;
     byHand.hidden = length === 0;
   };
-  const submit = async (event) => {
-    event.preventDefault();
+  const submit = attempt(problem, async () => {
     await ready();
     void read(draft, vehicle, actions);
-  };
-  const fill = async () => {
+  });
+  const fill = attempt(problem, async () => {
     await ready();
-    readings.delete(draft.id);
     await keepAnswer(draft.id, { values: { day: today(), doubtful: ["day"] }, problem: "" });
+    readings.delete(draft.id);
     await actions.refresh();
-  };
+  });
   const byHand = h("button.secondary", { type: "button", click: fill }, "Rellenar a mano");
   const { ready, fields } = draftPhotos(draft, problem, count);
   count();
@@ -468,11 +480,11 @@ function readDraft(draft, vehicle, { expenses, actions }) {
   const look = values?.kind ? checked.look : ["kind", ...checked.look];
   const photoProblem = problemLine();
   let timer = 0;
-  const readAgain = async () => {
+  const readAgain = attempt(photoProblem, async () => {
     clearTimeout(timer);
     await ready();
     void read(draft, vehicle, actions);
-  };
+  });
   const again = h("button.secondary", { type: "button", click: readAgain }, "Leer las fotos otra vez");
   const update = () => {
     again.hidden = !catalog.reads || draft.photos.length === 0;
