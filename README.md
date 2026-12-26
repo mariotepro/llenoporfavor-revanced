@@ -23,7 +23,7 @@ Las dependencias se cambian en los ficheros `.in` y se fijan con `uv pip compile
 
 1. Copia `compose.yaml` en el servidor. A su lado, crea un fichero `.env` con permisos `600` y dos valores: `LLENO_REGISTRY`, el registro de imágenes, y `LLENO_KEY`, la clave que firma las cookies. Crea la clave con `openssl rand -hex 32`. Si la cambias, todos tendrán que volver a entrar. Para leer fotos añade `ANTHROPIC_API_KEY`, una clave de la [API de Claude](https://platform.claude.com) con un límite de gasto al mes. Sin ella la app funciona, pero solo se apunta a mano.
 2. Arranca la app con `docker compose up -d`.
-3. Pon delante un proxy con HTTPS, porque sin él no se puede entrar. El proxy tiene que añadir la dirección del visitante al final de `X-Forwarded-For`. La app solo admite conexiones desde el propio servidor. Si el proxy está en otro sitio, cambia `127.0.0.1` en `compose.yaml` por una dirección a la que solo llegue el proxy.
+3. Pon delante un proxy con HTTPS, porque sin él no se puede entrar. El proxy tiene que añadir la dirección del visitante al final de `X-Forwarded-For`. La app solo admite conexiones desde el propio servidor. Si el proxy está en otro sitio, no cambies `compose.yaml`: añade a `.env` el valor `LLENO_BIND`, con la dirección y el puerto a los que solo llegue el proxy, como `DIRECCIÓN:PUERTO`.
 4. Crea el administrador con `docker compose exec llenoporfavor python passwords.py su-nombre`. Verás una contraseña temporal una sola vez; la app pide cambiarla al entrar.
 
 El mismo comando da una contraseña temporal a quien haya olvidado la suya y cierra sus sesiones.

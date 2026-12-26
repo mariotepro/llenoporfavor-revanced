@@ -14,7 +14,7 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     ports:
       # Only for the proxy: whoever connects directly can make up their address
-      - "127.0.0.1:8000:8000"
+      - "${LLENO_BIND:-127.0.0.1:8000}:8000"
     volumes:
       - data:/data
 
