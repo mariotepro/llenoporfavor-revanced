@@ -8,8 +8,8 @@ import { doubt, dueOf, expenseOf, Mistake, somethingUseful, toCheck, WORK_NAMES,
 import { big, bigInput, deletion, row, vehicleLine } from "./parts.js";
 import { gallery, picker } from "./photos.js";
 import { complain, problemLine, suggestions, vehicleChange } from "./saving.js";
-import { forgetPhotos, keepPhoto, keepPhotos } from "./store.js";
-import { askClaude, connection, openPhoto } from "./sync.js";
+import { forgetPhotos, keepAnswer, keepDraft, keepPhoto } from "./store.js";
+import { askClaude, openPhoto } from "./sync.js";
 
 const WORKS = [
   "Cambio de ruedas",
@@ -20,6 +20,7 @@ const WORKS = [
   "Líquido de frenos",
   "Limpiaparabrisas",
 ];
+const TYPING_MS = 300;
 const DUE_FIELDS = { seguro: "insurance_due", itv: "inspection_due" };
 
 const choices = (pairs, chosen) =>
@@ -172,9 +173,10 @@ function expenseFields({ look, changeKind, ...given }) {
   const select = h("label", {}, "Tipo de gasto", h("select", { name: "kind", change: changeKind }, choices(kinds, kind)));
   const isKindOpen = look.includes("kind");
   const isOpen = isKindOpen || rest.length < all.length;
+  const isKnown = rest.some((name) => fields[name]);
   return [
-    summaryOf(fields, kind, rest),
-    isOpen && h("h2", {}, "Revisa esto"),
+    isKnown && summaryOf(fields, kind, rest),
+    isOpen && h("h2", {}, isKnown ? "Revisa esto" : "Rellena esto"),
     isKindOpen && select,
     draw(all.filter((name) => look.includes(name))),
     full,
@@ -201,20 +203,22 @@ async function keepNew(photos) {
 
 function expenseForm(given, actions) {
   const { vehicle, others, record, fields, kind, look, problem: known, photos, ready, attached } = given;
-  const { label, onSaved, style = "form" } = given;
+  const { label, onSaved, onTyped = () => {}, style = "form" } = given;
   const problem = problemLine(known);
   const button = h("button", {}, label);
   const inside = h("div.fields");
   let current = kind;
   let confirmed = "";
   const typed = () => Object.fromEntries(new FormData(form));
+  // A checkbox that is off is not among what is typed.
+  const now = () => ({ ...typed(), is_full: form.elements.is_full?.checked ?? true });
   const draw = (values, open) => {
     const changeKind = ({ target }) => {
       current = target.value;
-      const now = { ...typed(), is_full: form.elements.is_full?.checked ?? true };
+      const values = now();
       problem.hidden = true;
       // The new kind has other fields, so they have to be seen before saving.
-      draw(now, ["kind", ...toCheck(now, current, others).look]);
+      draw(values, ["kind", ...toCheck(values, current, others).look]);
     };
     inside.replaceChildren(
       ...h("div", {}, expenseFields({ fields: values, kind: current, vehicle, look: open, changeKind })).childNodes,
@@ -240,7 +244,9 @@ function expenseForm(given, actions) {
       complain(problem, error);
     }
   };
-  const form = h(style, { submit }, inside, attached, problem, h("div.foot", {}, button));
+  // The kind is only known after "change".
+  const tell = () => onTyped({ ...now(), kind: current });
+  const form = h(style, { submit, input: tell, change: tell }, inside, attached, problem, h("div.foot", {}, button));
   draw(fields, look);
   return form;
 }
@@ -248,7 +254,7 @@ function expenseForm(given, actions) {
 // Part of the form where the photos of an expense are seen, added and removed.
 function photoFields(codes = []) {
   const saved = codes.map((code) => ({ code, blob: openPhoto(code) }));
-  const { photos, ready, fields } = picker({ saved, button: "label.button.secondary" });
+  const { photos, ready, fields } = picker({ saved });
   return { photos, ready, saved, attached: h("fieldset", {}, h("legend", {}, "Fotos"), fields) };
 }
 
@@ -327,32 +333,23 @@ export function editExpense({ vehicles, expenses, params: [code], actions }) {
 /* Photos */
 
 function photoForm(vehicle, actions) {
-  const button = h("button", { hidden: true }, "Leer las fotos");
   const problem = problemLine();
-  const onChange = (chosen) => {
-    button.hidden = chosen.length === 0;
-  };
-  const { photos, ready, fields } = picker({ onChange });
-  const submit = async (event) => {
-    event.preventDefault();
+  const start = async (photos) => {
     const id = newCode();
     try {
-      await ready();
-      await keepPhotos({ id, vehicle: vehicle.code, name: vehicle.name, photos: photos.map(({ blob }) => blob) });
-      actions.go(`/revisar/${id}`);
+      await keepDraft({ id, vehicle: vehicle.code, name: vehicle.name, photos: photos.map(({ blob }) => blob) });
+      await actions.go(`/revisar/${id}`);
     } catch (error) {
       complain(problem, error);
     }
   };
-  const hint = `Haz una foto del ticket o la factura. Puedes añadir el surtidor y el cuentakilómetros, hasta ${catalog.photos} fotos.`;
+  const hint = "Haz una foto del ticket o la factura. Después podrás añadir más.";
   return h(
-    "form.card",
-    { submit },
+    "div.card.first",
+    {},
     h("div.main", {}, icon("camera"), h("span", {}, h("h2.name", {}, "Con una foto"), h("small", {}, hint))),
-    fields,
-    button,
+    picker({ onChange: start }).fields,
     problem,
-    h("small", {}, "Las fotos se envían a Anthropic, la empresa de Claude, para leerlas. Después se guardan con el gasto."),
   );
 }
 
@@ -382,72 +379,164 @@ export function chooseKind({ vehicles, params: [code], actions }) {
   };
 }
 
-// Answers of this visit, by the photos they come from. "undefined" is that nobody has asked yet.
-const answers = new Map();
+// What happens in this visit with the photos of each draft: "reading" or "unsent".
+const readings = new Map();
 
-async function read(item, vehicle, actions) {
-  answers.set(item.id, "reading");
+async function read(draft, vehicle, actions) {
+  readings.set(draft.id, "reading");
+  actions.learn(draft.id);
   try {
-    answers.set(item.id, await askClaude(item.photos, vehicle));
+    const answer = await askClaude(draft.photos, vehicle);
+    await keepAnswer(draft.id, answer);
+    readings.delete(draft.id);
   } catch (error) {
-    console.warn("The photos were not sent", error);
-    answers.set(item.id, "unsent");
+    console.warn("The photos were not read", error);
+    readings.set(draft.id, "unsent");
   }
-  actions.refresh();
+  actions.learn(draft.id);
 }
 
-function reviewForm(item, vehicle, { values, problem }, { expenses, actions }) {
+// Does something after a touch, and says so if this phone could not keep it.
+const attempt = (problem, action) => async (event) => {
+  event.preventDefault();
+  try {
+    await action();
+  } catch (error) {
+    complain(problem, error);
+  }
+};
+
+// Lets the person add and remove photos of a draft, which is kept each time.
+function draftPhotos(draft, problem, onChange) {
+  const saved = draft.photos.map((blob, index) => ({ code: `${draft.id}-${index}`, blob, isNew: true }));
+  let kept = Promise.resolve();
+  // Without photos nor data there is nothing to go on with.
+  const save = () => (draft.photos.length || draft.answer ? keepDraft(draft) : forgetPhotos(draft.id));
+  const keep = (photos) => {
+    draft.photos = photos.map(({ blob }) => blob);
+    onChange();
+    // It has to be tried again even if the previous one failed.
+    kept = kept.then(save, save);
+    kept.catch((error) => complain(problem, error));
+  };
+  const { photos, ready, fields } = picker({ saved, onChange: keep });
+  const settled = async () => {
+    await ready();
+    // There may be room by now.
+    await kept.catch(save);
+  };
+  return { photos, ready: settled, fields };
+}
+
+function unreadDraft(draft, vehicle, actions) {
+  const problem = problemLine();
+  const button = h("button");
+  const count = () => {
+    const { length } = draft.photos;
+    button.textContent = length === 1 ? "Leer la foto" : `Leer las ${length} fotos`;
+    button.hidden = !catalog.reads || length === 0;
+    byHand.hidden = length === 0;
+  };
+  const submit = attempt(problem, async () => {
+    await ready();
+    void read(draft, vehicle, actions);
+  });
+  const fill = attempt(problem, async () => {
+    await ready();
+    await keepAnswer(draft.id, { values: { day: today(), doubtful: ["day"] }, problem: "" });
+    readings.delete(draft.id);
+    await actions.refresh();
+  });
+  const byHand = h("button.secondary", { type: "button", click: fill }, "Rellenar a mano");
+  const { ready, fields } = draftPhotos(draft, problem, count);
+  count();
+  return h(
+    "form.draft",
+    { submit },
+    h(
+      "div.fields",
+      {},
+      fields,
+      h("small", {}, `Puedes añadir el surtidor y el cuentakilómetros, hasta ${catalog.photos} fotos.`),
+      problem,
+    ),
+    h(
+      "div.foot",
+      {},
+      catalog.reads && h("small", {}, "Para leerlas, se envían a Anthropic, la empresa de Claude. Después se guardan con el gasto."),
+      button,
+      byHand,
+    ),
+  );
+}
+
+function readDraft(draft, vehicle, { expenses, actions }) {
+  const { values, problem } = draft.answer;
   // No photo shows whether the tank was filled, and it is the usual.
   const fields = { is_full: true, ...values };
   const kind = values?.kind ?? "repostaje";
   const checked = toCheck(fields, kind, expensesOf(expenses, vehicle));
-  const record = { type: "expense", code: item.id, seen: NOTHING };
-  const look = problem ? ["kind", ...checked.look] : checked.look;
-  return newExpenseForm({
-    vehicle,
-    expenses,
-    actions,
-    record,
-    fields,
-    kind,
-    look,
-    photos: item.photos.map((blob, index) => ({ code: `${item.id}-${index}`, blob, isNew: true })),
-    problem: problem ?? checked.problem,
+  const record = { type: "expense", code: draft.id, seen: NOTHING };
+  const look = values?.kind ? checked.look : ["kind", ...checked.look];
+  const photoProblem = problemLine();
+  let timer = 0;
+  const readAgain = attempt(photoProblem, async () => {
+    await ready();
+    clearTimeout(timer);
+    void read(draft, vehicle, actions);
   });
+  const again = h("button.secondary", { type: "button", click: readAgain }, "Leer las fotos otra vez");
+  const update = () => {
+    again.hidden = !catalog.reads || draft.photos.length === 0;
+  };
+  const { photos, ready, fields: photoList } = draftPhotos(draft, photoProblem, update);
+  update();
+  const onTyped = (typed) => {
+    draft.answer = { values: { ...values, ...typed }, problem: "" };
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      keepAnswer(draft.id, draft.answer).catch((error) => console.warn("Draft not kept", error));
+    }, TYPING_MS);
+  };
+  return [
+    gallery(draft.photos),
+    h(
+      "details.retake",
+      {},
+      h("summary.button.secondary", {}, "Añadir o quitar fotos"),
+      h("div.fields", {}, photoList, photoProblem, again, h("small", {}, "Si las lees otra vez, cambiaremos los datos de abajo por lo que pongan.")),
+    ),
+    newExpenseForm({
+      vehicle,
+      expenses,
+      actions,
+      record,
+      fields,
+      kind,
+      look,
+      photos,
+      ready,
+      onTyped,
+      problem: problem ?? checked.problem,
+    }),
+  ];
 }
 
 export function review(context) {
-  const { vehicles, photos, params, actions } = context;
-  const item = photos.find((one) => one.id === params[0]);
-  const vehicle = vehicles.find((v) => v.code === item?.vehicle);
+  const { vehicles, drafts, params, actions } = context;
+  const draft = drafts.find((one) => one.id === params[0]);
+  const vehicle = vehicles.find((v) => v.code === draft?.vehicle);
   if (!vehicle) {
     return null;
   }
-  const answer = answers.get(item.id);
-  if (!answer && connection.isReachable) {
-    void read(item, vehicle, actions);
+  const page = { back: "/", close: "/", isForm: true };
+  const unsent = "No hemos podido leer las fotos. Están guardadas en este móvil: prueba otra vez cuando haya cobertura.";
+  const line = [vehicleLine(vehicle), readings.get(draft.id) === "unsent" && h("p.card", { role: "status" }, unsent)];
+  if (readings.get(draft.id) === "reading") {
+    return { ...page, title: "Leyendo", body: [line, gallery(draft.photos), h("p", { role: "status" }, "Leyendo las fotos…")] };
   }
-  const isRead = typeof answer === "object";
-  const retry = () => {
-    void read(item, vehicle, actions);
-    // The button goes away, so that the photos are not sent twice.
-    void actions.refresh();
-  };
-  const waiting = [
-    h("p", {}, "Las fotos están guardadas en este móvil. Las leeremos cuando haya cobertura."),
-    h("button", { type: "button", click: retry }, "Probar otra vez"),
-  ];
-  const isWaiting = answer === "unsent" || (!answer && !connection.isReachable);
-  const unread = isWaiting ? waiting : h("p", { role: "status" }, "Leyendo las fotos…");
-  return {
-    title: isRead ? "¿Está bien?" : "Fotos guardadas",
-    back: "/",
-    close: "/",
-    isForm: isRead,
-    body: [
-      vehicleLine(vehicle),
-      gallery(item.photos),
-      isRead ? reviewForm(item, vehicle, answer, context) : unread,
-    ],
-  };
+  if (draft.answer) {
+    return { ...page, title: draft.answer.values?.amount ? "¿Está bien?" : "Revisar gasto", body: [line, readDraft(draft, vehicle, context)] };
+  }
+  return { ...page, title: "Fotos del gasto", body: [line, unreadDraft(draft, vehicle, actions)] };
 }

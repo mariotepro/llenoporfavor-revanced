@@ -1,11 +1,11 @@
-// What is written in the phone: the copy of the data and the photos that have not become an expense yet.
+// What is written in the phone: the copy of the data, the drafts of the expenses that start with photos, and the photos.
 
 import { emptyCopy } from "./copy.js";
 
 const COPIES = "copies";
 const PHOTOS = "photos";
 const USER = "user";
-// The photos of the expenses share their place with those that wait to be read, whose codes go before these.
+// The photos of the expenses share their place with the drafts, whose codes go before these.
 // Both have the same length, so the code of a photo starts at the same point.
 const UNSENT = "~1";
 const SENT = "~2";
@@ -89,16 +89,25 @@ export async function opened({ bytes, blob }) {
   }
 }
 
-// Photos of whoever uses the app now, the oldest first.
-export async function myPhotos() {
+// Drafts of whoever uses the app now, the oldest first.
+export async function myDrafts() {
   const all = await ask(PHOTOS, (store) => store.getAll(IDBKeyRange.upperBound(UNSENT)));
   const mine = all.filter((item) => item.user === currentUser()).sort((a, b) => a.at - b.at);
   return mine.map((item) => ({ ...item, photos: item.photos.map(asBlob) }));
 }
 
-export async function keepPhotos({ photos, ...item }) {
-  const bytes = await Promise.all(photos.map(bytesOf));
-  await ask(PHOTOS, (store) => store.put({ user: currentUser(), at: Date.now(), ...item, photos: bytes }), "readwrite");
+export async function keepDraft(draft) {
+  const photos = await Promise.all(draft.photos.map(bytesOf));
+  await ask(PHOTOS, (store) => store.put({ user: currentUser(), at: Date.now(), ...draft, photos }), "readwrite");
+}
+
+// Changes only what the draft says. One that has just been saved or discarded does not come back.
+export async function keepAnswer(id, answer) {
+  const store = (await transaction("readwrite")).objectStore(PHOTOS);
+  const kept = await finished(store.get(id));
+  if (kept) {
+    await finished(store.put({ ...kept, answer }));
+  }
 }
 
 export const forgetPhotos = (id) => ask(PHOTOS, (store) => store.delete(id), "readwrite");

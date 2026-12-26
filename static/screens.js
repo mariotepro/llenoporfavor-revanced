@@ -48,12 +48,21 @@ const urgent = (left) => (left < SOON_DAYS ? "small.urgent" : "small");
 
 /* Start */
 
-function waitingPhotos(photos, { discardPhotos }) {
-  const rows = photos.map(({ id, name, at, photos: { length } }) => {
-    const day = new Date(at).toLocaleDateString("es", { day: "numeric", month: "short" });
-    const discard = ({ target }) => {
+function draftName({ answer, photos: { length } }) {
+  const { kind, amount } = answer?.values ?? {};
+  if (kind) {
+    return [nameOf(kind), amount && `${amount}\u00a0€`].filter(Boolean).join(" · ");
+  }
+  return length === 1 ? "Gasto con 1 foto" : `Gasto con ${length} fotos`;
+}
+
+function draftList(drafts, { discard }) {
+  const started = drafts.filter(({ photos, answer }) => photos.length > 0 || answer);
+  const rows = started.map((draft) => {
+    const day = new Date(draft.at).toLocaleDateString("es", { day: "numeric", month: "short" });
+    const click = ({ target }) => {
       if (target.matches(".danger")) {
-        discardPhotos(id);
+        discard(draft.id);
       }
       target.className = "danger";
       target.textContent = "Sí, descartar";
@@ -61,9 +70,9 @@ function waitingPhotos(photos, { discardPhotos }) {
     return h(
       "li.waiting",
       {},
-      h("span.what", {}, h("span", {}, length === 1 ? "1 foto" : `${length} fotos`), h("small", {}, `${day} · ${name}`)),
-      h("a.button", { href: `/revisar/${id}` }, "Revisar"),
-      h("button.secondary", { type: "button", click: discard }, "Descartar"),
+      h("span.what", {}, h("span", {}, draftName(draft)), h("small", {}, `${day} · ${draft.name}`)),
+      h("a.button", { href: `/revisar/${draft.id}` }, "Revisar gasto"),
+      h("button.secondary", { type: "button", click }, "Descartar"),
     );
   });
   return rows.length > 0 && h("section", {}, h("h2", {}, "Por revisar"), h("ul.list", {}, rows));
@@ -92,7 +101,7 @@ function spending(expenses) {
   );
 }
 
-export function home({ vehicles, expenses, photos, copy, actions }) {
+export function home({ vehicles, expenses, drafts, copy, actions }) {
   const dues = duesOf(vehicles).slice(0, SHOWN_DUES);
   const first = card(
     h("h2", {}, `Hola, ${copy.user.name}`),
@@ -110,7 +119,7 @@ export function home({ vehicles, expenses, photos, copy, actions }) {
     section: "/",
     body: [
       conflictCard(copy.changes.filter((change) => change.problem).length),
-      waitingPhotos(photos, actions),
+      draftList(drafts, actions),
       vehicles.length ? summary : first,
     ],
   };

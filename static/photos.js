@@ -2,7 +2,7 @@
 
 import { catalog } from "./catalog.js";
 import { newCode } from "./copy.js";
-import { h } from "./dom.js";
+import { h, icon } from "./dom.js";
 
 const SIDE = 1800;
 const QUALITIES = [0.8, 0.6, 0.4, 0.2];
@@ -51,7 +51,7 @@ export const gallery = (photos) => h("div.photos", {}, photos.map((photo, index)
 
 // Lets the person add photos and remove them. Each one has its code, and the list is always up to date.
 // Making them smaller takes a moment, so whoever uses the list has to wait until it is ready.
-export function picker({ saved = [], button = "label.button", onChange = () => {} }) {
+export function picker({ saved = [], onChange = () => {} }) {
   const photos = [...saved];
   let adding = Promise.resolve();
   const chosen = h("div.photos");
@@ -59,6 +59,7 @@ export function picker({ saved = [], button = "label.button", onChange = () => {
   const remove = (photo) => {
     photos.splice(photos.indexOf(photo), 1);
     refresh();
+    onChange(photos);
   };
   const show = (photo, index) =>
     h(
@@ -73,7 +74,7 @@ export function picker({ saved = [], button = "label.button", onChange = () => {
     );
   const refresh = () => {
     chosen.replaceChildren(...photos.map((photo, index) => show(photo, index)));
-    onChange(photos);
+    sources.hidden = photos.length >= catalog.photos;
   };
   const add = async (files) => {
     problem.hidden = true;
@@ -81,19 +82,28 @@ export function picker({ saved = [], button = "label.button", onChange = () => {
       const smaller = await Promise.all(files.slice(0, catalog.photos).map(shrink));
       const added = smaller.map((blob) => ({ code: newCode(), blob, isNew: true }));
       photos.push(...added.slice(0, catalog.photos - photos.length));
+      refresh();
+      onChange(photos);
     } catch (error) {
       console.warn("Photo not opened", error);
       problem.textContent = "No podemos abrir esa foto. Prueba con otra.";
       problem.hidden = false;
     }
-    refresh();
   };
   const choose = ({ target }) => {
     const files = [...target.files];
     target.value = "";
     adding = adding.then(() => add(files));
   };
-  const input = h("input.spoken", { type: "file", accept: "image/*", multiple: true, change: choose });
+  const source = (drawing, name, attributes) =>
+    h("label.button.secondary", {}, icon(drawing), name, h("input.spoken", { type: "file", accept: "image/*", change: choose, ...attributes }));
+  const sources = h(
+    "div.pair.sources",
+    {},
+    // With "capture" the phone opens the camera at once.
+    source("camera", "Hacer foto", { capture: "environment" }),
+    source("gallery", "Abrir galería", { multiple: true }),
+  );
   refresh();
-  return { photos, ready: () => adding, fields: [h(button, {}, "Hacer o elegir fotos", input), chosen, problem] };
+  return { photos, ready: () => adding, fields: [chosen, sources, problem] };
 }
