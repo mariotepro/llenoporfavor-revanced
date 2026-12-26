@@ -860,6 +860,36 @@ def test_a_lost_photo_does_not_stop_the_expenses(traveler, photo):
     seen_photos(traveler, 1)
 
 
+def test_a_photo_that_fails_does_not_stop_the_others(traveler, photo):
+    set_offline(traveler, True)
+    open_photos(traveler)
+    traveler.get_by_role("link", name="Peaje").click()
+    traveler.get_by_label("Importe en €").fill("1")
+    traveler.get_by_label("Hacer o elegir fotos").set_input_files([photo, photo])
+    expect(traveler.get_by_role("button", name="Quitar foto 2")).to_be_visible()
+    traveler.get_by_role("button", name="Guardar gasto").click()
+    expect(traveler.get_by_role("status")).to_contain_text("Gasto guardado.")
+    asked = []
+
+    def fail_the_first(route):
+        asked.append(route.request.url)
+        if route.request.url == asked[0]:
+            route.fulfill(status=500)
+        else:
+            route.continue_()
+
+    traveler.route("**/fotos/*", fail_the_first)
+    traveler.context.set_offline(False)
+    with traveler.expect_response(lambda answer: "/fotos/" in answer.url and answer.ok) as sent:
+        traveler.goto("/gastos")
+    assert sent.value.json() == {"saved": True}
+    expect(traveler.get_by_role("button", name="Sin cobertura")).to_be_visible()
+    traveler.unroute("**/fotos/*")
+    traveler.reload()
+    all_sent(traveler)
+    expect(traveler.get_by_role("button", name="Sin cobertura")).to_be_hidden()
+
+
 def test_a_saved_expense_is_seen_before_changing_it(phone, photo):
     open_photos(phone)
     phone.get_by_role("link", name="Repostaje").click()

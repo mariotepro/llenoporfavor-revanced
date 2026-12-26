@@ -6,6 +6,7 @@ const COPIES = "copies";
 const PHOTOS = "photos";
 const USER = "user";
 // The photos of the expenses share their place with those that wait to be read, whose codes go before these.
+// Both have the same length, so the code of a photo starts at the same point.
 const UNSENT = "~1";
 const SENT = "~2";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -102,9 +103,15 @@ export async function keepPhotos({ photos, ...item }) {
 
 export const forgetPhotos = (id) => ask(PHOTOS, (store) => store.delete(id), "readwrite");
 
-// Keeps a photo of an expense until the server has it. If the server does not want it, it stays only here.
-export async function keepPhoto(code, blob, isRefused = false) {
-  const photo = { id: UNSENT + code, user: currentUser(), at: Date.now(), code, bytes: await bytesOf(blob), isRefused };
+// Keeps a photo of an expense until the server has it.
+export async function keepPhoto(code, blob) {
+  const photo = { id: UNSENT + code, user: currentUser(), at: Date.now(), code, bytes: await bytesOf(blob) };
+  await ask(PHOTOS, (store) => store.put(photo), "readwrite");
+}
+
+// Keeps only here a photo that the server does not want.
+export async function keepRefusedPhoto({ id, user, at, code }, blob) {
+  const photo = { id, user, at, code, bytes: await bytesOf(blob), isRefused: true };
   await ask(PHOTOS, (store) => store.put(photo), "readwrite");
 }
 
@@ -130,8 +137,9 @@ export async function forgetUnusedPhotos(used) {
   // Only the names, because all the photos together may not fit in the memory.
   const ids = await ask(PHOTOS, (store) => store.getAllKeys(IDBKeyRange.lowerBound(UNSENT)));
   for (const id of ids.filter((one) => !used.has(one.slice(UNSENT.length)))) {
-    const { user, at } = await ask(PHOTOS, (store) => store.get(id));
-    if (id >= SENT || (user === currentUser() && at < Date.now() - DAY_MS)) {
+    // Another window may have deleted it meanwhile.
+    const photo = await ask(PHOTOS, (store) => store.get(id));
+    if (id >= SENT || (photo?.user === currentUser() && photo.at < Date.now() - DAY_MS)) {
       await forgetPhotos(id);
     }
   }
