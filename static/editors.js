@@ -443,7 +443,7 @@ function unreadDraft(draft, vehicle, actions) {
   });
   const fill = attempt(problem, async () => {
     await ready();
-    await keepAnswer(draft.id, { values: { day: today(), doubtful: ["day"] }, problem: "" });
+    await keepAnswer(draft.id, { values: {}, problem: "" });
     readings.delete(draft.id);
     await actions.refresh();
   });
@@ -471,13 +471,21 @@ function unreadDraft(draft, vehicle, actions) {
 }
 
 function readDraft(draft, vehicle, { expenses, actions }) {
-  const { values, problem } = draft.answer;
+  const { problem } = draft.answer;
+  const values = { ...draft.answer.values };
+  const isUndated = !values.day;
+  if (isUndated) {
+    // An expense is usually added on its day, even if it is finished later.
+    values.day = today(new Date(draft.at));
+    values.doubtful = [...(values.doubtful ?? []), "day"];
+  }
   // No photo shows whether the tank was filled, and it is the usual.
   const fields = { is_full: true, ...values };
-  const kind = values?.kind ?? "repostaje";
+  const kind = values.kind ?? "repostaje";
   const checked = toCheck(fields, kind, expensesOf(expenses, vehicle));
   const record = { type: "expense", code: draft.id, seen: NOTHING };
-  const look = values?.kind ? checked.look : ["kind", ...checked.look];
+  const look = values.kind ? checked.look : ["kind", ...checked.look];
+  const unseen = isUndated && values.kind ? "No vemos la fecha en las fotos. Comprueba la que hemos puesto." : "";
   const photoProblem = problemLine();
   let timer = 0;
   const readAgain = attempt(photoProblem, async () => {
@@ -517,7 +525,7 @@ function readDraft(draft, vehicle, { expenses, actions }) {
       photos,
       ready,
       onTyped,
-      problem: problem ?? checked.problem,
+      problem: problem ?? (unseen || checked.problem),
     }),
   ];
 }
