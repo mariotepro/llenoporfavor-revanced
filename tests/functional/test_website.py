@@ -972,7 +972,12 @@ def test_a_draft_that_does_not_fit_in_the_phone(phone, photo, claude):
     open_photos(phone)
     phone.get_by_label("Hacer foto").set_input_files(photo)
     expect(phone.get_by_role("button", name=READ)).to_be_visible()
-    phone.evaluate("() => { IDBObjectStore.prototype.put = () => { throw new Error('Full'); }; }")
+    phone.evaluate(
+        """() => {
+            window.put = IDBObjectStore.prototype.put;
+            IDBObjectStore.prototype.put = () => { throw new Error('Full'); };
+        }"""
+    )
     phone.get_by_role("button", name="Rellenar a mano").click()
     expect(phone.get_by_role("alert")).to_contain_text("No hemos podido guardarlo")
     phone.get_by_label("Hacer foto").set_input_files(photo)
@@ -980,6 +985,10 @@ def test_a_draft_that_does_not_fit_in_the_phone(phone, photo, claude):
     phone.wait_for_timeout(300)
     expect(phone.get_by_role("alert")).to_contain_text("No hemos podido guardarlo")
     assert claude.asked == []
+    phone.evaluate("() => { IDBObjectStore.prototype.put = window.put; }")
+    phone.get_by_role("button", name="Leer las 2 fotos").click()
+    expect(phone.get_by_role("heading", name="¿Está bien?")).to_be_visible()
+    seen_photos(phone, 2)
 
 
 def test_five_photos_at_most(phone, photo):

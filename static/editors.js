@@ -410,12 +410,11 @@ const attempt = (problem, action) => async (event) => {
 function draftPhotos(draft, problem, onChange) {
   const saved = draft.photos.map((blob, index) => ({ code: `${draft.id}-${index}`, blob, isNew: true }));
   let kept = Promise.resolve();
+  // Without photos nor data there is nothing to go on with.
+  const save = () => (draft.photos.length || draft.answer ? keepDraft(draft) : forgetPhotos(draft.id));
   const keep = (photos) => {
     draft.photos = photos.map(({ blob }) => blob);
     onChange();
-    // Without photos nor data there is nothing to go on with.
-    const isEmpty = !draft.photos.length && !draft.answer;
-    const save = () => (isEmpty ? forgetPhotos(draft.id) : keepDraft(draft));
     // It has to be tried again even if the previous one failed.
     kept = kept.then(save, save);
     kept.catch((error) => complain(problem, error));
@@ -423,7 +422,8 @@ function draftPhotos(draft, problem, onChange) {
   const { photos, ready, fields } = picker({ saved, onChange: keep });
   const settled = async () => {
     await ready();
-    await kept;
+    // There may be room by now.
+    await kept.catch(save);
   };
   return { photos, ready: settled, fields };
 }
@@ -481,8 +481,8 @@ function readDraft(draft, vehicle, { expenses, actions }) {
   const photoProblem = problemLine();
   let timer = 0;
   const readAgain = attempt(photoProblem, async () => {
-    clearTimeout(timer);
     await ready();
+    clearTimeout(timer);
     void read(draft, vehicle, actions);
   });
   const again = h("button.secondary", { type: "button", click: readAgain }, "Leer las fotos otra vez");
