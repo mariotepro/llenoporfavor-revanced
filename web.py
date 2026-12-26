@@ -21,7 +21,7 @@ from reader import Reader
 from store import SESSION_LASTS, Store
 
 # A test checks that compose.yaml installs this same version.
-VERSION = "0.7"
+VERSION = "0.8"
 PORT = 8000
 THREADS = 8
 STATIC_FOLDER = Path(__file__).parent / "static"
@@ -116,6 +116,7 @@ def create_app(store: Store, secret_key: str, reader: Reader | None = None) -> F
     kept = "".join([VERSION, str(reader is not None), *sorted(versions.values())])
     files_version = hashlib.sha256(kept.encode()).hexdigest()[:12]
     app.config["FILES_VERSION"] = files_version
+    app.config["VERSION"] = VERSION
 
     @app.template_global()
     def static_url(filename: str) -> str:

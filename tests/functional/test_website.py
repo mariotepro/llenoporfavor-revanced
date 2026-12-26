@@ -208,6 +208,17 @@ def test_the_account_menu_changes_the_password(phone):
     expect(phone.get_by_label("Contraseña actual")).to_be_visible()
 
 
+def test_the_version_is_seen_without_coverage(traveler):
+    set_offline(traveler, True)
+    traveler.goto("/")
+    traveler.get_by_role("button", name="Tu cuenta").click()
+    traveler.get_by_role("link", name="Acerca de").click()
+    expect(traveler.get_by_role("heading", name="Acerca de")).to_be_visible()
+    expect(traveler.get_by_text(f"Versión {web.VERSION}")).to_be_visible()
+    traveler.reload()
+    expect(traveler.get_by_text(f"Versión {web.VERSION}")).to_be_visible()
+
+
 def test_long_details_do_not_cover_their_names(phone):
     phone.goto("/vehiculos")
     phone.get_by_role("link", name="Passat").first.click()

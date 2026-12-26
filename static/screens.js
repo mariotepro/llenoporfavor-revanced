@@ -440,3 +440,17 @@ export function conflicts(context) {
     body: cards.length ? cards : h("p", {}, "Ya está todo igual en todas partes."),
   };
 }
+
+/* About */
+
+export function about() {
+  return {
+    title: "Acerca de",
+    back: "/",
+    body: card(
+      h("h2", {}, "Lleno, por favor"),
+      h("p", {}, `Versión ${catalog.version}`),
+      h("small", {}, "Es la que usa este móvil. Si hay una nueva, se descarga sola con cobertura y la verás al cerrar la app y volver a abrirla."),
+    ),
+  };
+}

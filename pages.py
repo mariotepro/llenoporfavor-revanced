@@ -56,9 +56,12 @@ def prepare(state) -> None:
 @pages.get("/apuntar/<code>/<kind>", endpoint="new_expense")
 @pages.get("/revisar/<code>", endpoint="review")
 @pages.get("/diferencias", endpoint="conflicts")
+@pages.get("/acerca", endpoint="about")
 def app(**_) -> str:
     """Return the app without any data, because the phones keep this page for when there is no coverage."""
     catalog = {
+        # The phone keeps it with the rest of the page, so it shows the version that it is really using.
+        "version": current_app.config["VERSION"],
         "kinds": records.KINDS,
         "fuels": records.FUELS,
         "limits": records.LIMITS,
