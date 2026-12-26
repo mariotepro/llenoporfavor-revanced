@@ -357,9 +357,15 @@ def test_long_details_do_not_cover_their_names(phone):
     phone.get_by_role("link", name="Passat").first.click()
     add_part(phone, "Neumáticos", "215/60 R16 o 215/55 R17 de serie; mira el flanco (por comprobar)")
     add_part(phone, "n" * 80, "v" * 80)
-    for fact in phone.locator(".fact:has(small)").all():
-        above, below = fact.locator("small").bounding_box(), fact.locator("b").bounding_box()
-        assert above["y"] + above["height"] <= below["y"]
+    # All at once, because the screen is drawn again when the server answers.
+    gaps = phone.locator(".fact:has(small)").evaluate_all(
+        """(facts) => facts.map((fact) => {
+            const [name, detail] = ["small", "b"].map((tag) => fact.querySelector(tag).getBoundingClientRect());
+            return detail.top - name.bottom;
+        })"""
+    )
+    assert len(gaps) == 2
+    assert min(gaps) >= 0
     assert phone.evaluate("document.documentElement.scrollWidth") == 320
 
 
