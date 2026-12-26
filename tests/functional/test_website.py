@@ -493,14 +493,37 @@ def test_the_wrong_kind_is_changed_before_saving(phone, photo):
     expect(phone.get_by_role("link", name="Aceite y filtros")).to_contain_text("74,74")
 
 
-def test_the_date_of_an_invoice_is_asked_when_it_is_not_read(phone, photo, claude):
+def test_the_date_of_an_invoice_is_checked_when_it_is_not_read(phone, photo, claude):
     claude.said.update(kind="mantenimiento", day="", work="Aceite y filtros", units="", price="")
     open_photos(phone)
     phone.get_by_label("Abrir galería").set_input_files(photo)
     phone.get_by_role("button", name=READ).click()
     expect(phone.get_by_role("heading", name="Revisa esto")).to_be_visible()
     expect(phone.get_by_label("Fecha")).to_be_visible()
-    expect(phone.get_by_label("Fecha")).to_have_value("")
+    expect(phone.get_by_label("Fecha")).to_have_value(figures.today().isoformat())
+    expect(phone.get_by_role("alert")).to_contain_text("No vemos la fecha en las fotos.")
+
+
+def test_the_date_that_is_read_wins(phone, photo, claude):
+    claude.said.update(day="2020-05-04")
+    open_photos(phone)
+    phone.get_by_label("Abrir galería").set_input_files(photo)
+    phone.get_by_role("button", name=READ).click()
+    expect(phone.locator(".summary")).to_contain_text("4 may 2020")
+    expect(phone.get_by_role("alert")).to_be_hidden()
+
+
+def test_an_expense_finished_later_keeps_the_day_it_was_added(phone, photo):
+    added = figures.today() - timedelta(days=3)
+    phone.clock.set_system_time(f"{added.isoformat()}T12:00:00")
+    open_photos(phone)
+    phone.get_by_label("Hacer foto").set_input_files(photo)
+    expect(phone.get_by_role("button", name=READ)).to_be_visible()
+    phone.clock.set_system_time(datetime.now(UTC))
+    close_draft(phone)
+    phone.get_by_role("link", name="Revisar gasto").click()
+    phone.get_by_role("button", name="Rellenar a mano").click()
+    expect(phone.get_by_label("Fecha")).to_have_value(added.isoformat())
 
 
 INVOICE = {

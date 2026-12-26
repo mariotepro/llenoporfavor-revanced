@@ -26,8 +26,7 @@ const CHART_STEP = 1000;
 // It keeps the symbol in the same line as the amount.
 const NO_BREAK_SPACE = "\u00a0";
 
-export function today() {
-  const now = new Date();
+export function today(now = new Date()) {
   return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => `${part}`.padStart(2, "0")).join("-");
 }
 
