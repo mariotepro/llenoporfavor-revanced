@@ -101,6 +101,10 @@ def test_the_fields_of_other_kinds_are_emptied():
     assert (saved["hundredths"], saved["price"], saved["is_full"], saved["work"]) == (None, None, False, "")
 
 
+def test_another_expense_keeps_what_it_was():
+    assert records.expense({**TOLL, "kind": "otro", "work": "Informe del vehículo"})["work"] == "Informe del vehículo"
+
+
 def test_everything_has_its_drawing():
     assert {*VEHICLES, *records.KINDS} <= set(ART)
     for name in ART:

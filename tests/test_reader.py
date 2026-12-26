@@ -86,6 +86,11 @@ def test_the_work_of_an_invoice_is_never_forgotten(read, claude, work, note, exp
     assert (values["work"], values["doubtful"]) == (expected, doubtful)
 
 
+def test_another_expense_says_what_it_is(read, claude):
+    claude.said.update(kind="otro", work="Informe del vehículo")
+    assert read(PHOTO).json["values"]["work"] == "Informe del vehículo"
+
+
 def test_long_texts_are_cut(read, claude):
     claude.said.update(note="x" * 2500, place="x" * 500)
     values = read(PHOTO).json["values"]

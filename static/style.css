@@ -24,8 +24,8 @@
 }
 
 html {
-  /* So that the fixed header does not cover what has the focus. */
-  scroll-padding-top: 5rem;
+  /* So that the header and the button to save do not cover what has the focus. */
+  scroll-padding: 5rem 0 6rem;
 }
 
 body {
@@ -262,9 +262,7 @@ small,
 }
 
 .ends span:first-child,
-.note,
-dt,
-dd {
+.note {
   overflow-wrap: anywhere;
 }
 
@@ -335,7 +333,8 @@ section {
 }
 
 .section .tool,
-header button.tool {
+header button.tool,
+dialog .tool {
   min-height: 0;
   padding: 0;
   border: 0;
@@ -366,7 +365,7 @@ header button.tool {
 }
 
 .list li + li,
-dl div + div {
+.rows label + label {
   border-top: 1px solid var(--line);
 }
 
@@ -433,27 +432,148 @@ dl div + div {
   height: 4rem;
 }
 
-/* A detail that does not fit next to its name goes below it. */
-dl div {
+.tiles.three {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+}
+
+.three .card {
+  justify-items: center;
+  padding: 0.8rem 0.3rem;
+  text-align: center;
+}
+
+.three .icon {
+  height: 2.4rem;
+}
+
+.name {
+  font-size: 1.35rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.three .name {
+  font-size: clamp(0.72rem, 3.5vw, 0.95rem);
+}
+
+/* The first thing to choose is bigger than the rest. */
+div.main,
+a.main {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr;
+  align-items: center;
+  gap: 1rem;
+}
+
+div.main > .icon,
+a.main .icon {
+  width: 100%;
+  height: 3.4rem;
+}
+
+/* A vehicle: its drawing, and what matters most next to it */
+
+.vehicle.main {
+  grid-template-columns: 2fr 3fr;
+}
+
+.vehicle.main > .icon {
+  height: 6rem;
+}
+
+.vehicle.main .big {
+  display: inline;
+  font-size: clamp(1.6rem, 10vw, 2.9rem);
+}
+
+.line b {
+  font-size: 1.1rem;
+}
+
+.vehicle .line b {
+  display: inline;
+  margin-left: 0.35rem;
+}
+
+/* What is touched to be changed */
+
+button.card,
+.fact {
+  place-content: start stretch;
+  border: 0;
+  background: var(--card);
+  color: #fff;
+  font-weight: 400;
+  text-align: left;
+}
+
+button.card {
+  border-radius: 1.25rem;
+}
+
+button.card:active,
+.fact:active {
+  background: #242424;
+}
+
+.due {
+  gap: 0.15rem;
+  overflow-wrap: anywhere;
+}
+
+.due .big {
+  margin-top: 0.35rem;
+  font-size: clamp(2.4rem, 14vw, 3.2rem);
+}
+
+.cap {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 1rem;
+  align-items: center;
   justify-content: space-between;
-  padding: 0.5rem 0;
+  font-weight: 700;
 }
 
-dl.card {
-  gap: 0;
-  padding: 0.5rem 1rem;
-}
-
-dt {
+.cap .icon,
+.fact .icon,
+.noted .icon {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
   color: var(--quiet);
 }
 
-dd {
-  margin: 0;
-  font-weight: 600;
+.due > b:not(.urgent, .empty) {
+  margin-top: -0.2rem;
+}
+
+.empty {
+  color: var(--quiet);
+}
+
+.fact {
+  grid-template-columns: 1fr auto;
+  align-content: center;
+  gap: 0 1rem;
+  min-height: 3.5rem;
+  padding: 0.7rem 1rem;
+  border-radius: 0;
+  outline-offset: -3px;
+}
+
+.fact b,
+.fact small {
+  grid-column: 1;
+  overflow-wrap: anywhere;
+}
+
+.fact .icon {
+  grid-area: 1 / 2 / span 2;
+  align-self: center;
+}
+
+.noted {
+  grid-template-columns: 1fr auto;
 }
 
 .tabs {
@@ -630,9 +750,15 @@ progress::-moz-progress-bar {
   display: block;
 }
 
+.seen .tank {
+  order: 1;
+}
+
 /* A saved expense is only seen until the person wants to change something. */
-.seen:not(:has(details[open], h2)) :is(.check, fieldset, form > button),
-.photos:has(~ .seen :is(details[open], h2)) {
+.seen:not(:has(details[open], h2)) :is(.tank, fieldset, .foot),
+.photos:has(~ .seen :is(details[open], h2)),
+.more[open] summary,
+.seen .rest[open] summary {
   display: none;
 }
 
@@ -748,20 +874,275 @@ button:disabled {
   border-color: var(--accent);
 }
 
-.check {
+/* The number that matters most is written as big as it is read later. */
+.amount,
+.centered {
+  justify-items: center;
+}
+
+.written {
+  --size: clamp(3.2rem, 19vw, 5.2rem);
+
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  min-height: 2.75rem;
+  justify-content: center;
+  gap: 0.25rem;
+  max-width: 100%;
+  color: #fff;
+  white-space: nowrap;
+}
+
+.written.long {
+  --size: clamp(2rem, 12.5vw, 3.6rem);
+}
+
+.written.longest {
+  --size: clamp(1.4rem, 8.5vw, 2.7rem);
+}
+
+.centered .written {
+  --size: clamp(1.8rem, 11vw, 3.2rem);
+}
+
+.written input {
+  width: calc(var(--letters) * 1ch + 0.15em);
+  max-width: 78vw;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font: 900 var(--size) / 1.1 Doto, monospace;
+  text-align: center;
+  caret-color: var(--accent);
+}
+
+.written input:focus-visible {
+  outline: 0;
+  box-shadow: 0 3px var(--accent);
+}
+
+.amount .written b {
+  font: 900 calc(var(--size) * 0.8) / 1.1 Doto, monospace;
+}
+
+::placeholder {
+  color: #858585;
+  font-weight: 400;
+}
+
+.written ::placeholder {
+  font-weight: 900;
+}
+
+.when {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.day {
+  font-size: 1.35rem;
+  text-align: center;
+}
+
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.pill {
+  position: relative;
+  display: grid;
+  flex: auto;
+  place-content: center;
+  width: auto;
+  min-height: 2.9rem;
+  padding: 0 1rem;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: none;
+  color: #fff;
+  font-size: 0.95rem;
+  font-weight: 400;
+}
+
+.pill:has(:checked),
+.pill.on,
+.pill[aria-pressed="true"] {
+  background: #fff;
+  color: #000;
+  font-weight: 700;
+}
+
+/* The whole button opens what is under it. */
+.pill input,
+.pill ::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.title input {
+  min-height: 3.6rem;
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+
+.title input[type="date"] {
+  height: 3.6rem;
+}
+
+.rows {
+  border-radius: 1.25rem;
+  background: var(--card);
+}
+
+.rows label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 3.5rem;
+  padding: 0.4rem 1rem;
   color: #fff;
   font-size: 1rem;
 }
 
-.check input {
+.rows small {
+  display: block;
+}
+
+.rows input {
+  flex: 1;
+  border-color: transparent;
+  background: none;
+  padding: 0;
+  font-weight: 700;
+  text-align: right;
+}
+
+.rows input[type="date"] {
+  flex: none;
+  width: auto;
+}
+
+.rows [type="checkbox"] {
   flex: none;
   width: 1.6rem;
   min-height: 1.6rem;
   accent-color: var(--accent);
+}
+
+.foot {
+  position: sticky;
+  bottom: 0;
+  margin: 0 -1rem;
+  padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, #000 35%);
+}
+
+.drawing summary {
+  display: grid;
+  justify-items: center;
+  gap: 0.6rem;
+  border-radius: 1.25rem;
+  cursor: pointer;
+}
+
+.drawing summary .icon {
+  width: min(13rem, 70%);
+  height: 6rem;
+}
+
+.colors {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6rem;
+}
+
+.colors label {
+  position: relative;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 0.45rem solid #000;
+  border-radius: 50%;
+  background: var(--tone);
+}
+
+.colors label:has(:checked) {
+  box-shadow: 0 0 0 2px #fff;
+}
+
+.colors input {
+  position: absolute;
+  inset: -0.45rem;
+  width: 2.75rem;
+  height: 2.75rem;
+  min-height: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+label .plate {
+  font-size: clamp(1.4rem, 7.5vw, 1.9rem);
+}
+
+label .band {
+  width: 1.9rem;
+  font-size: 1rem;
+}
+
+.plate input {
+  width: 10.5ch;
+  min-height: 3.2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: #111;
+  font: inherit;
+  letter-spacing: 0.05em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+dialog {
+  width: min(32rem, 100%);
+  max-width: none;
+  max-height: 90dvh;
+  margin: auto auto 0;
+  padding: 1rem 1rem calc(1.25rem + env(safe-area-inset-bottom));
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 1.5rem 1.5rem 0 0;
+  background: #0c0c0c;
+  color: #fff;
+}
+
+dialog::backdrop {
+  background: #000a;
+}
+
+dialog[open] {
+  animation: rise 0.2s ease-out;
+}
+
+dialog h2 {
+  flex: 1;
+  font-size: 1.3rem;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(40%);
+  }
 }
 
 .icons {
@@ -855,6 +1236,8 @@ select:focus-visible,
 textarea:focus-visible,
 summary:focus-visible,
 .icons label:has(:focus-visible),
+.colors label:has(:focus-visible),
+.pill:has(:focus-visible),
 .button:has(:focus-visible) {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
@@ -873,7 +1256,8 @@ summary:focus-visible,
     animation: none;
   }
 
-  .notice {
+  .notice,
+  dialog[open] {
     animation-duration: 0s;
   }
 }

@@ -169,7 +169,11 @@ def phone(new_phone, temporary_password):
     expect(page.get_by_role("heading", name="Lleno, por favor")).to_be_visible()
     page.goto("/vehiculos/nuevo")
     page.get_by_label("Nombre").fill("Passat")
+    expect(page.get_by_role("radio", name="Berlina")).to_be_hidden()
+    page.locator(".drawing summary").click()
     page.get_by_role("radio", name="Berlina").check()
+    expect(page.get_by_role("radio", name="Berlina")).to_be_hidden()
+    expect(page.locator(".drawing summary")).to_contain_text("Berlina")
     page.get_by_role("button", name="Guardar vehículo").click()
     expect(page.get_by_role("heading", name="Passat")).to_be_visible()
     return page
@@ -219,18 +223,142 @@ def test_the_version_is_seen_without_coverage(traveler):
     expect(traveler.get_by_text(f"Versión {web.VERSION}")).to_be_visible()
 
 
+def save_window(page):
+    """Save what is written in the small window, and wait until it goes away."""
+    page.get_by_role("dialog").get_by_role("button", name="Guardar", exact=True).click()
+    expect(page.get_by_role("dialog")).to_have_count(0)
+
+
+def add_part(page, name, detail):
+    """Add something to the technical sheet of a vehicle."""
+    page.get_by_role("button", name="Añadir dato").click()
+    page.get_by_label("Qué es").fill(name)
+    page.get_by_label("Cuál lleva").fill(detail)
+    save_window(page)
+
+
+def test_a_vehicle_is_changed_without_leaving_it(phone):
+    phone.goto("/vehiculos")
+    phone.get_by_role("link", name="Passat").click()
+    phone.get_by_role("button", name="Seguro").click()
+    soon = figures.today() + timedelta(days=12)
+    phone.get_by_label("Vence el").fill(soon.isoformat())
+    phone.get_by_label("Aseguradora").fill("Ejemplo")
+    phone.get_by_label("Póliza").fill("A-1")
+    save_window(phone)
+    expect(phone.get_by_role("button", name="Seguro")).to_contain_text(re.compile("12.*días.*Ejemplo.*Póliza A-1"))
+    expect(phone.locator(".big.urgent")).to_have_text("12")
+    for days, text in ((1, "día"), (0, "vence hoy"), (-2, "venció hace 2 días")):
+        phone.get_by_role("button", name="ITV").click()
+        phone.get_by_label("Vence el").fill((figures.today() + timedelta(days=days)).isoformat())
+        save_window(phone)
+        expect(phone.get_by_role("button", name="ITV")).to_contain_text(text)
+    add_part(phone, "Bombillas", "H4")
+    phone.get_by_role("button", name="Bombillas").click()
+    phone.get_by_label("Cuál lleva").fill("H7")
+    save_window(phone)
+    expect(phone.get_by_role("button", name="Bombillas")).to_contain_text("H7")
+    phone.get_by_role("button", name="Bombillas").click()
+    phone.get_by_role("button", name="Borrar dato").click()
+    expect(phone.get_by_role("status")).to_contain_text("Dato borrado.")
+    expect(phone.get_by_role("button", name="Bombillas")).to_have_count(0)
+    phone.reload()
+    expect(phone.get_by_role("button", name="Seguro")).to_contain_text("Ejemplo")
+
+
+def test_a_window_closed_changes_nothing(phone):
+    phone.goto("/vehiculos")
+    phone.get_by_role("link", name="Passat").click()
+    phone.get_by_role("button", name="Escribe lo que quieras recordar").click()
+    phone.get_by_role("textbox", name="Notas").fill("Nada")
+    swipe(phone, 50, 250)
+    phone.get_by_role("button", name="Cerrar sin guardar").click()
+    expect(phone.get_by_role("dialog")).to_have_count(0)
+    expect(phone.get_by_text("Escribe lo que quieras recordar")).to_be_visible()
+    phone.get_by_role("button", name="Añadir dato").click()
+    phone.get_by_label("Qué es").fill("  ")
+    phone.get_by_role("dialog").get_by_role("button", name="Guardar", exact=True).click()
+    expect(phone.get_by_role("alert")).to_contain_text("escribe el nombre del dato")
+    phone.go_back()
+    expect(phone.get_by_role("dialog")).to_have_count(0)
+
+
+def test_the_data_of_a_vehicle_do_not_touch_the_rest(phone):
+    phone.goto("/vehiculos")
+    phone.get_by_role("link", name="Passat").click()
+    add_part(phone, "Aceite", "5W-30")
+    phone.get_by_role("link", name="Apuntar gasto").click()
+    phone.get_by_role("link", name="Mantenimiento").click()
+    phone.get_by_label("Kilómetros").fill("94.500")
+    phone.get_by_role("button", name="Guardar gasto").click()
+    expect(phone.get_by_role("status")).to_contain_text("Gasto guardado.")
+    phone.goto("/vehiculos")
+    phone.get_by_role("link", name="Passat").click()
+    phone.get_by_role("link", name="Cambiar los datos").click()
+    expect(phone.get_by_label("Kilómetros")).to_have_value("94.500")
+    phone.get_by_role("radio", name="Azul").check()
+    phone.get_by_role("radio", name="Diésel").check()
+    band = phone.locator("label .band")
+    phone.get_by_label("Matrícula").fill("M-0000-ZZ")
+    expect(band).to_be_hidden()
+    phone.get_by_label("Matrícula").fill("0000 bbb")
+    expect(band).to_be_visible()
+    phone.get_by_role("button", name="Guardar vehículo").click()
+    expect(phone.get_by_role("button", name="Aceite")).to_contain_text("5W-30")
+    expect(phone.locator(".vehicle.main")).to_contain_text(re.compile("94.500.*km.*0000 BBB.*Diésel"))
+    # The kilometers of an expense go away with it.
+    phone.goto("/gastos")
+    phone.get_by_role("link", name="Mantenimiento").click()
+    phone.get_by_text("Borrar gasto").first.click()
+    phone.get_by_role("button", name="Sí, borrar").click()
+    expect(phone.get_by_role("status")).to_contain_text("Gasto borrado.")
+    phone.goto("/vehiculos")
+    expect(phone.get_by_role("link", name="Passat")).not_to_contain_text("94.500")
+
+
+def test_the_day_of_an_expense_takes_one_tap(phone):
+    phone.goto("/")
+    phone.get_by_role("link", name="Apuntar un gasto").click()
+    phone.get_by_role("link", name="Passat").click()
+    phone.get_by_role("link", name="Otro").click()
+    today, day = figures.today(), phone.get_by_label("Fecha")
+    expect(phone.get_by_role("button", name="Hoy", pressed=True)).to_be_visible()
+    phone.get_by_role("button", name="Ayer").click()
+    expect(day).to_have_value((today - timedelta(days=1)).isoformat())
+    expect(phone.get_by_role("button", name="Ayer", pressed=True)).to_be_visible()
+    day.fill("2020-05-04")
+    expect(phone.get_by_text("Lunes, 4 de mayo de 2020")).to_be_visible()
+    expect(phone.get_by_role("button", pressed=True)).to_have_count(0)
+    phone.get_by_role("button", name="Hoy").click()
+    expect(day).to_have_value(today.isoformat())
+    phone.get_by_label("Importe en €").fill("123.456,78")
+    assert phone.evaluate("document.documentElement.scrollWidth") == 320
+    amount, symbol = (phone.locator(f".amount .written {tag}").bounding_box() for tag in ("input", "b"))
+    assert symbol["x"] >= amount["x"] + amount["width"]
+    assert symbol["y"] < amount["y"] + amount["height"]
+
+
+def test_another_expense_says_what_it_is(phone):
+    phone.goto("/")
+    phone.get_by_role("link", name="Apuntar un gasto").click()
+    phone.get_by_role("link", name="Passat").click()
+    phone.get_by_role("link", name="Otro").click()
+    phone.get_by_label("Importe en €").fill("20")
+    phone.get_by_label("Qué es").fill("  ")
+    phone.get_by_role("button", name="Guardar gasto").click()
+    expect(phone.get_by_role("alert")).to_contain_text("Qué es: escribe qué has pagado")
+    phone.get_by_label("Qué es").fill("Informe del vehículo")
+    phone.get_by_role("button", name="Guardar gasto").click()
+    expect(phone.get_by_role("link", name="Informe del vehículo")).to_contain_text("20,00")
+
+
 def test_long_details_do_not_cover_their_names(phone):
     phone.goto("/vehiculos")
     phone.get_by_role("link", name="Passat").first.click()
-    phone.get_by_role("link", name="Cambiar datos").click()
-    phone.get_by_label("Dato 1").fill("Neumáticos")
-    phone.get_by_label("Valor 1").fill("215/60 R16 o 215/55 R17 de serie; mira el flanco (por comprobar)")
-    phone.get_by_label("Dato 2").fill("n" * 80)
-    phone.get_by_label("Valor 2").fill("v" * 80)
-    phone.get_by_role("button", name="Guardar vehículo").click()
-    expect(phone.locator("dt")).to_have_count(2)
-    for name, detail in zip(phone.locator("dt").all(), phone.locator("dd").all(), strict=True):
-        above, below = name.bounding_box(), detail.bounding_box()
+    add_part(phone, "Neumáticos", "215/60 R16 o 215/55 R17 de serie; mira el flanco (por comprobar)")
+    add_part(phone, "n" * 80, "v" * 80)
+    for fact in phone.locator(".fact:has(small)").all():
+        above, below = fact.locator("small").bounding_box(), fact.locator("b").bounding_box()
         assert above["y"] + above["height"] <= below["y"]
     assert phone.evaluate("document.documentElement.scrollWidth") == 320
 
@@ -262,7 +390,7 @@ def swipe(page, start, end):
     """Move a finger sideways."""
     page.evaluate(
         """([start, end]) => {
-            const target = document.querySelector("main");
+            const target = document.querySelector("dialog") ?? document.querySelector("main");
             const at = (x) => [new Touch({identifier: 1, target, clientX: x, clientY: 300})];
             const options = {bubbles: true};
             target.dispatchEvent(new TouchEvent("touchstart", {...options, touches: at(start)}));
@@ -413,7 +541,7 @@ def test_what_was_paid_before_buying_does_not_add_up(traveler):
     set_offline(traveler, True)
     traveler.goto("/vehiculos")
     traveler.locator("a.vehicle").first.click()
-    traveler.get_by_role("link", name="Cambiar datos").click()
+    traveler.get_by_role("link", name="Cambiar los datos").click()
     traveler.get_by_label("Lo compraste el").fill("2024-03-01")
     traveler.get_by_role("button", name="Guardar vehículo").click()
     expect(traveler.get_by_text("Desde que lo compraste: 1 mar 2024.")).to_be_visible()
@@ -556,9 +684,9 @@ def test_everything_works_without_coverage(traveler, phone):
     expect(traveler.get_by_role("link", name="Peaje")).to_contain_text("6,40")
     traveler.get_by_role("link", name="Vehículos").click()
     traveler.get_by_role("link", name="Passat").click()
-    traveler.get_by_role("link", name="Cambiar datos").click()
-    traveler.get_by_label("Notas").fill("Escrito en el garaje")
-    traveler.get_by_role("button", name="Guardar vehículo").click()
+    traveler.get_by_role("button", name="Escribe lo que quieras recordar").click()
+    traveler.get_by_role("textbox", name="Notas").fill("Escrito en el garaje")
+    save_window(traveler)
     expect(traveler.get_by_role("status")).to_contain_text("Se enviará cuando haya cobertura.")
     expect(traveler.get_by_text("Escrito en el garaje")).to_be_visible()
     traveler.goto("/vehiculos/nuevo")
@@ -597,7 +725,7 @@ def test_delete_without_coverage(traveler, phone):
     expect(traveler.get_by_role("status")).to_contain_text("Gasto borrado.")
     traveler.goto("/vehiculos")
     traveler.get_by_role("link", name="Passat").click()
-    traveler.get_by_role("link", name="Cambiar datos").click()
+    traveler.get_by_role("link", name="Cambiar los datos").click()
     traveler.get_by_text("Borrar vehículo").first.click()
     traveler.get_by_role("button", name="Sí, borrar").click()
     expect(traveler.get_by_text("Todavía no has añadido ninguno.")).to_be_visible()
@@ -643,7 +771,7 @@ def test_an_expense_of_a_vehicle_deleted_in_another_phone(travelers):
     write_toll(first, "6,40")
     second.goto("/vehiculos")
     second.get_by_role("link", name="Passat").click()
-    second.get_by_role("link", name="Cambiar datos").click()
+    second.get_by_role("link", name="Cambiar los datos").click()
     second.get_by_text("Borrar vehículo").first.click()
     second.get_by_role("button", name="Sí, borrar").click()
     expect(second.get_by_role("status")).to_contain_text("Vehículo borrado.")
@@ -883,11 +1011,13 @@ def test_a_photo_that_fails_does_not_stop_the_others(traveler, photo):
     with traveler.expect_response(lambda answer: "/fotos/" in answer.url and answer.ok) as sent:
         traveler.goto("/gastos")
     assert sent.value.json() == {"saved": True}
-    expect(traveler.get_by_role("button", name="Sin cobertura")).to_be_visible()
+    expect(traveler.get_by_role("button", name="Sin cobertura")).to_be_hidden()
+    traveler.get_by_role("button", name="Fotos por enviar").click()
+    expect(traveler.get_by_role("status")).to_contain_text("Faltan fotos por enviar.")
     traveler.unroute("**/fotos/*")
     traveler.reload()
     all_sent(traveler)
-    expect(traveler.get_by_role("button", name="Sin cobertura")).to_be_hidden()
+    expect(traveler.get_by_role("button", name="Fotos por enviar")).to_be_hidden()
 
 
 def test_a_saved_expense_is_seen_before_changing_it(phone, photo):

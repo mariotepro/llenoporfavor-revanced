@@ -8,7 +8,7 @@ import anthropic
 
 import figures
 import records
-from records import KINDS, LIMITS, UPKEEP
+from records import EXPLAINED, KINDS, LIMITS
 
 MODEL = "claude-haiku-5-5"
 # With the retry, less than what the proxies wait.
@@ -36,7 +36,7 @@ FIELDS = {
     "km": "Kilómetros totales del cuentakilómetros, sin decimales, como 213716. No sirve el parcial de un viaje",
     "work": "En trabajos de taller y neumáticos, siempre: qué se ha hecho, en pocas palabras. Usa uno de estos nombres si "
     "encaja: Cambio de ruedas, Aceite y filtros, Pastillas de freno, Batería, Correa de distribución, Líquido de frenos, "
-    "Limpiaparabrisas. En los demás gastos, vacío",
+    "Limpiaparabrisas. Si kind es otro, qué se ha pagado, como Informe del vehículo. En los demás gastos, vacío",
     "due": "Solo en seguros e ITV: hasta qué día valen, como AAAA-MM-DD",
     "place": "Nombre de la gasolinera, el taller o la empresa",
     "note": "En trabajos de taller, todo lo que se ha cambiado, revisado o reparado: una línea corta por cada pieza o "
@@ -130,7 +130,7 @@ def checked(answer: str) -> dict:
     texts = {field: str(said.get(field) or "").strip() for field in FIELDS}
     values = {field: usable(field, text) for field, text in texts.items()}
     doubtful |= {field for field in FIELDS if texts[field] and not values[field]}
-    if KINDS[kind][1] == UPKEEP and not values["work"]:
+    if KINDS[kind][1] in EXPLAINED and not values["work"]:
         # The person expects it filled, and the first thing of the summary is the closest.
         values["work"] = usable("work", values["note"].partition("\n")[0].removeprefix("Deducido:").strip())
         doubtful.add("work")

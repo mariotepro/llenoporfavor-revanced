@@ -5,7 +5,9 @@ from datetime import date, timedelta
 import figures
 from icons import COLORS, VEHICLES
 
-FUEL, UPKEEP, DUE, OTHER = "fuel", "upkeep", "due", "other"
+FUEL, UPKEEP, DUE, OTHER, UNNAMED = "fuel", "upkeep", "due", "other", "unnamed"
+# The name of these kinds is not enough to know what was paid.
+EXPLAINED = (UPKEEP, UNNAMED)
 # Kinds of expense, with their names and the group that decides which fields they have.
 KINDS = {
     "repostaje": ("Repostaje", FUEL),
@@ -20,7 +22,7 @@ KINDS = {
     "parking": ("Parking", OTHER),
     "multa": ("Multa", OTHER),
     "compra": ("Compra", OTHER),
-    "otro": ("Otro", OTHER),
+    "otro": ("Otro", UNNAMED),
 }
 FUELS = ("Diésel", "Gasolina", "Híbrido", "Eléctrico", "Gas", "Ninguno")
 # The phones apply the same limits, so that they can explain what is wrong without coverage.
@@ -149,7 +151,7 @@ def expense(value: dict) -> dict:
         "hundredths": whole(value, "hundredths") if is_fuel else None,
         "price": whole(value, "price") if is_fuel else None,
         "is_full": is_fuel and value.get("is_full") is True,
-        "work": text(value, "work", "short") if group == UPKEEP else "",
+        "work": text(value, "work", "short") if group in EXPLAINED else "",
         "place": text(value, "place", "short"),
         "note": text(value, "note", "long"),
         "photos": photos(value),

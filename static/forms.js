@@ -8,7 +8,10 @@ const { limits } = catalog;
 const ROUNDING = 2;
 const DECIMALS = { cents: 2, km: 0, hundredths: 2, price: 3 };
 // What each group of expenses should have, besides the day and the amount.
-const EXPECTED = { fuel: ["units", "price", "km"], upkeep: ["work", "km"], due: ["due"], other: [] };
+const EXPECTED = { fuel: ["units", "price", "km"], upkeep: ["work", "km"], due: ["due"], other: [], unnamed: ["work"] };
+
+// How the form asks what the expense was, for the kinds whose name is not enough.
+export const WORK_NAMES = { upkeep: "Qué se ha hecho", unnamed: "Qué es" };
 
 // Something in the form is wrong. Its text says what to do.
 export class Mistake extends Error {}
@@ -47,18 +50,8 @@ function day(fields, field, name) {
   return written;
 }
 
-function pairs(names, details) {
-  const found = names.map((name, index) => [
-    text({ name }, "name", "Ficha"),
-    text({ detail: details[index] }, "detail", "Ficha"),
-  ]);
-  if (found.some(([name, detail]) => detail && !name)) {
-    throw new Mistake("Ficha: pon nombre a cada dato, por ejemplo «Aceite».");
-  }
-  return found.filter(([name]) => name);
-}
-
-export function vehicleOf(fields, names, details) {
+// The data of the vehicle itself. The rest is changed little by little.
+export function vehicleOf(fields) {
   const value = {
     name: text(fields, "name", "Nombre", limits.name),
     icon: fields.icon,
@@ -67,17 +60,29 @@ export function vehicleOf(fields, names, details) {
     fuel: fields.fuel,
     km: number(fields, "km", "Kilómetros", "km"),
     bought_on: day(fields, "bought_on", "Lo compraste el"),
-    inspection_due: day(fields, "inspection_due", "ITV"),
-    insurance_due: day(fields, "insurance_due", "Seguro"),
-    insurer: text(fields, "insurer", "Aseguradora"),
-    policy: text(fields, "policy", "Póliza"),
-    parts: pairs(names, details),
-    notes: text(fields, "notes", "Notas", limits.long),
   };
   if (!value.name) {
     throw new Mistake("Nombre: escribe cómo llamas a este vehículo.");
   }
   return value;
+}
+
+export const insuranceOf = (fields) => ({
+  insurance_due: day(fields, "insurance_due", "Seguro"),
+  insurer: text(fields, "insurer", "Aseguradora"),
+  policy: text(fields, "policy", "Póliza"),
+});
+
+export const inspectionOf = (fields) => ({ inspection_due: day(fields, "inspection_due", "ITV") });
+
+export const notesOf = (fields) => ({ notes: text(fields, "notes", "Notas", limits.long) });
+
+export function partOf(fields) {
+  const name = text(fields, "part", "Qué es");
+  if (!name) {
+    throw new Mistake("Qué es: escribe el nombre del dato, por ejemplo «Aceite».");
+  }
+  return [name, text(fields, "detail", "Cuál lleva")];
 }
 
 // The fields that its kind does not have are empty.
@@ -95,7 +100,7 @@ export function expenseOf(fields, kind, now = today()) {
     hundredths: isFuel ? number(fields, "units", "Litros", "hundredths") : null,
     price: isFuel ? number(fields, "price", "€ por litro", "price") : null,
     is_full: isFuel && Boolean(fields.is_full),
-    work: isUpkeep ? text(fields, "work", "Qué se ha hecho") : "",
+    work: isUpkeep || group === "unnamed" ? text(fields, "work", WORK_NAMES[group]) : "",
     place: text(fields, "place", "Sitio"),
     note: text(fields, "note", "Nota", limits.long),
   };
@@ -104,6 +109,9 @@ export function expenseOf(fields, kind, now = today()) {
   }
   if (!value.cents && !isUpkeep) {
     throw new Mistake("Importe: escribe cuánto has pagado.");
+  }
+  if (group === "unnamed" && !value.work) {
+    throw new Mistake("Qué es: escribe qué has pagado, por ejemplo «Informe del vehículo».");
   }
   return value;
 }
