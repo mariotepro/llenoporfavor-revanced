@@ -208,6 +208,17 @@ def test_the_account_menu_changes_the_password(phone):
     expect(phone.get_by_label("Contraseña actual")).to_be_visible()
 
 
+def test_the_version_is_seen_without_coverage(traveler):
+    set_offline(traveler, True)
+    traveler.goto("/")
+    traveler.get_by_role("button", name="Tu cuenta").click()
+    traveler.get_by_role("link", name="Acerca de").click()
+    expect(traveler.get_by_role("heading", name="Acerca de")).to_be_visible()
+    expect(traveler.get_by_text(f"Versión {web.VERSION}")).to_be_visible()
+    traveler.reload()
+    expect(traveler.get_by_text(f"Versión {web.VERSION}")).to_be_visible()
+
+
 def test_long_details_do_not_cover_their_names(phone):
     phone.goto("/vehiculos")
     phone.get_by_role("link", name="Passat").first.click()
@@ -263,6 +274,7 @@ def swipe(page, start, end):
 
 def test_swipe_between_sections_and_back(phone):
     phone.goto("/")
+    expect(phone.get_by_role("navigation")).to_be_visible()
     swipe(phone, 50, 250)
     swipe(phone, 250, 200)
     expect(phone).to_have_url(re.compile("/$"))
@@ -271,6 +283,7 @@ def test_swipe_between_sections_and_back(phone):
     swipe(phone, 50, 250)
     expect(phone).to_have_url(re.compile("/$"))
     phone.goto("/vehiculos/nuevo")
+    expect(phone.get_by_label("Nombre")).to_be_visible()
     swipe(phone, 50, 250)
     expect(phone).to_have_url(re.compile("/vehiculos$"))
 
@@ -522,8 +535,11 @@ def set_offline(page, is_offline):
 def all_sent(page, refused=0):
     """Wait until the server has everything of this phone, except the changes that it has to refuse."""
     waiting = """async () => {
-        const copy = await (await import("/static/store.js")).readCopy();
-        return copy.changes.map((change) => Boolean(change.problem));
+        const { readCopy, unsentPhotos } = await import("/static/store.js");
+        const { changes, expenses } = await readCopy();
+        const used = new Set(expenses.flatMap((expense) => expense.photos));
+        const photos = (await unsentPhotos()).filter(({ code }) => used.has(code));
+        return [...changes, ...photos].map((one) => Boolean(one.problem));
     }"""
     for _ in range(100):
         if page.evaluate(waiting) == [True] * refused:
@@ -551,6 +567,7 @@ def test_everything_works_without_coverage(traveler, phone):
     expect(traveler.get_by_role("status")).to_contain_text("Vehículo guardado.")
     traveler.goto("/gastos")
     traveler.get_by_role("link", name="Peaje").click()
+    traveler.get_by_text("Cambiar algo").click()
     traveler.get_by_label("Importe en €").fill("7,00")
     traveler.get_by_role("button", name="Guardar cambios").click()
     expect(traveler.get_by_role("status")).to_contain_text("Cambios guardados.")
@@ -600,6 +617,7 @@ def test_the_same_expense_changed_in_two_phones(travelers, choice, kept):
     set_offline(first, True)
     for page, amount in ((first, "1,00"), (second, "2,00")):
         page.get_by_role("link", name="Peaje").click()
+        page.get_by_text("Cambiar algo").click()
         page.get_by_label("Importe en €").fill(amount)
         page.get_by_role("button", name="Guardar cambios").click()
         expect(page.get_by_role("link", name="Peaje")).to_contain_text(amount)
@@ -730,7 +748,7 @@ def test_photos_without_coverage_are_read_later(traveler, photo, claude):
 
 def seen_photos(page, count):
     """Check how many photos of the expense are really drawn."""
-    images = page.locator(".photos img")
+    images = page.locator(".photos img:visible")
     expect(images).to_have_count(count)
     for image in images.all():
         expect(image).to_have_js_property("naturalWidth", 1800)
@@ -759,6 +777,7 @@ def test_the_photos_stay_with_the_expense(travelers, photo):
     there.reload()
     seen_photos(there, 2)
     there.context.set_offline(False)
+    there.get_by_text("Cambiar algo").click()
     there.get_by_role("button", name="Quitar foto 2").click()
     there.get_by_label("Importe en €").fill("2")
     there.get_by_role("button", name="Guardar cambios").click()
@@ -783,7 +802,7 @@ def test_a_photo_that_was_never_here_needs_coverage(travelers, photo, claude):
     expect(there.get_by_role("link", name="Repostaje")).to_be_visible()
     set_offline(there, True)
     there.get_by_role("link", name="Repostaje").click()
-    expect(there.get_by_text("Hace falta cobertura para verla")).to_be_visible()
+    expect(there.get_by_text("Hace falta cobertura para verla").first).to_be_visible()
     there.context.set_offline(False)
     there.reload()
     seen_photos(there, 1)
@@ -801,6 +820,102 @@ def test_a_photo_that_the_server_refuses_does_not_stop_the_rest(traveler, photo)
     all_sent(traveler)
     traveler.get_by_role("link", name="Peaje").click()
     seen_photos(traveler, 1)
+
+
+OLD_PHOTOS = """() => new Promise((resolve) => {
+    indexedDB.open("lleno").onsuccess = ({ target: { result: database } }) => {
+        const store = database.transaction("photos", "readwrite").objectStore("photos");
+        store.getAll().onsuccess = ({ target: { result: [lost, { bytes, ...good }] } }) => {
+            store.put({ ...lost, bytes: undefined, blob: new Blob(["lost"]) });
+            store.put({ ...good, blob: new Blob([bytes], { type: "image/jpeg" }) });
+        };
+        store.transaction.oncomplete = () => { database.close(); resolve(); };
+    };
+})"""
+# Safari never ends reading some of the photos that the versions before 0.8 kept.
+LOSE_PHOTOS = """
+const read = Blob.prototype.arrayBuffer;
+Blob.prototype.arrayBuffer = function () { return this.size === 4 ? new Promise(() => {}) : read.call(this); };
+"""
+
+
+def test_a_lost_photo_does_not_stop_the_expenses(traveler, photo):
+    set_offline(traveler, True)
+    open_photos(traveler)
+    traveler.get_by_role("link", name="Peaje").click()
+    traveler.get_by_label("Importe en €").fill("1")
+    traveler.get_by_label("Hacer o elegir fotos").set_input_files([photo, photo])
+    expect(traveler.get_by_role("button", name="Quitar foto 2")).to_be_visible()
+    traveler.get_by_role("button", name="Guardar gasto").click()
+    expect(traveler.get_by_role("status")).to_contain_text("Gasto guardado.")
+    traveler.evaluate(OLD_PHOTOS)
+    traveler.add_init_script(LOSE_PHOTOS)
+    traveler.context.set_offline(False)
+    with traveler.expect_response("**/fotos/*", timeout=15_000) as sent:
+        traveler.goto("/gastos")
+    assert sent.value.json() == {"saved": True}
+    expect(traveler.get_by_role("button", name="Sin cobertura")).to_be_hidden()
+    traveler.get_by_role("link", name="Peaje").click()
+    expect(traveler.get_by_text("Esta foto no se ha guardado bien.").first).to_be_visible(timeout=15_000)
+    seen_photos(traveler, 1)
+
+
+def test_a_photo_that_fails_does_not_stop_the_others(traveler, photo):
+    set_offline(traveler, True)
+    open_photos(traveler)
+    traveler.get_by_role("link", name="Peaje").click()
+    traveler.get_by_label("Importe en €").fill("1")
+    traveler.get_by_label("Hacer o elegir fotos").set_input_files([photo, photo])
+    expect(traveler.get_by_role("button", name="Quitar foto 2")).to_be_visible()
+    traveler.get_by_role("button", name="Guardar gasto").click()
+    expect(traveler.get_by_role("status")).to_contain_text("Gasto guardado.")
+    asked = []
+
+    def fail_the_first(route):
+        asked.append(route.request.url)
+        if route.request.url == asked[0]:
+            route.fulfill(status=500)
+        else:
+            route.continue_()
+
+    traveler.route("**/fotos/*", fail_the_first)
+    traveler.context.set_offline(False)
+    with traveler.expect_response(lambda answer: "/fotos/" in answer.url and answer.ok) as sent:
+        traveler.goto("/gastos")
+    assert sent.value.json() == {"saved": True}
+    expect(traveler.get_by_role("button", name="Sin cobertura")).to_be_visible()
+    traveler.unroute("**/fotos/*")
+    traveler.reload()
+    all_sent(traveler)
+    expect(traveler.get_by_role("button", name="Sin cobertura")).to_be_hidden()
+
+
+def test_a_saved_expense_is_seen_before_changing_it(phone, photo):
+    open_photos(phone)
+    phone.get_by_role("link", name="Repostaje").click()
+    phone.get_by_label("Importe en €").fill("74,74")
+    phone.get_by_label("Hacer o elegir fotos").set_input_files(photo)
+    expect(phone.get_by_role("button", name="Quitar foto 1")).to_be_visible()
+    phone.get_by_role("button", name="Guardar gasto").click()
+    phone.get_by_role("link", name="Repostaje").click()
+    expect(phone.locator(".summary")).to_contain_text("74,74")
+    expect(phone.get_by_text("Depósito lleno", exact=True)).to_be_visible()
+    seen_photos(phone, 1)
+    save = phone.get_by_role("button", name="Guardar cambios")
+    remove = phone.get_by_role("button", name="Quitar foto 1")
+    for hidden in (save, remove, phone.get_by_label("Importe en €")):
+        expect(hidden).to_be_hidden()
+    assert phone.evaluate("document.documentElement.scrollWidth") == 320
+    phone.get_by_text("Cambiar algo").click()
+    expect(phone.locator(".summary")).to_be_hidden()
+    seen_photos(phone, 1)
+    remove.click()
+    phone.get_by_label("Tipo de gasto").select_option("peaje")
+    expect(save).to_be_visible()
+    save.click()
+    phone.get_by_role("link", name="Peaje").click()
+    expect(phone.locator(".summary")).to_contain_text("74,74")
+    seen_photos(phone, 0)
 
 
 def left_photos(page, count):

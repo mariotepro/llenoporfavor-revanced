@@ -228,6 +228,7 @@ function summaryOf(fields, kind, rest) {
     {},
     h("b", {}, nameOf(kind)),
     has("amount") && big(`${fields.amount}\u00a0€`),
+    fields.is_full && h("p.full", {}, "Depósito lleno"),
     has("units") && has("price") && h("p", {}, `${fields.units} litros a ${fields.price}\u00a0€`),
     has("work") && h("p", {}, fields.work),
     has("note") && h("p.note", {}, fields.note),
@@ -292,7 +293,7 @@ async function keepNew(photos) {
 
 function expenseForm(given, actions) {
   const { vehicle, others, record, fields, kind, look, problem: known, photos, ready, attached } = given;
-  const { label, onSaved } = given;
+  const { label, onSaved, style = "form" } = given;
   const problem = problemLine(known);
   const button = h("button", {}, label);
   const inside = h("div.fields");
@@ -331,7 +332,7 @@ function expenseForm(given, actions) {
       complain(problem, error);
     }
   };
-  const form = h("form", { submit }, inside, attached, problem, button);
+  const form = h(style, { submit }, inside, attached, problem, button);
   draw(fields, look);
   return form;
 }
@@ -340,7 +341,7 @@ function expenseForm(given, actions) {
 function photoFields(codes = []) {
   const saved = codes.map((code) => ({ code, blob: openPhoto(code) }));
   const { photos, ready, fields } = picker({ saved, button: "label.button.secondary" });
-  return { photos, ready, attached: h("fieldset", {}, h("legend", {}, "Fotos"), fields) };
+  return { photos, ready, saved, attached: h("fieldset", {}, h("legend", {}, "Fotos"), fields) };
 }
 
 const expensesOf = (expenses, vehicle, except) =>
@@ -388,13 +389,16 @@ export function editExpense({ vehicles, expenses, params: [code], actions }) {
       complain(problem, error);
     }
   };
+  const attached = photoFields(saved.photos);
   const form = {
     vehicle,
     others: expensesOf(expenses, vehicle, code),
     record,
     fields: written(saved),
     kind: saved.kind,
-    ...photoFields(saved.photos),
+    look: [],
+    style: "form.seen",
+    ...attached,
     label: "Guardar cambios",
     onSaved: () => actions.go("/gastos", "Cambios guardados."),
   };
@@ -404,6 +408,7 @@ export function editExpense({ vehicles, expenses, params: [code], actions }) {
     isForm: true,
     body: [
       vehicleLine(vehicle),
+      attached.saved.length > 0 && gallery(attached.saved.map(({ blob }) => blob)),
       expenseForm(form, actions),
       deletion("Borrar gasto", saved.photos?.length ? "Se borrarán este gasto y sus fotos." : "Se borrará este gasto.", remove),
       problem,

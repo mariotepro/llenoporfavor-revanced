@@ -8,6 +8,7 @@ import {
   forgetUnusedPhotos,
   keepRefusedPhoto,
   keepSentPhoto,
+  opened,
   photoOf,
   readCopy,
   unsentPhotos,
@@ -29,7 +30,7 @@ async function call(path, options = {}, timeout = TIMEOUT_MS) {
     await leaveFor((await answer.json()).go_to);
   }
   if (!answer.ok) {
-    throw new Error(`${path} answered ${answer.status}`);
+    throw Object.assign(new Error(`${path} answered ${answer.status}`), { status: answer.status });
   }
   return answer;
 }
@@ -65,14 +66,30 @@ async function sendChanges(token) {
   return changes.length > 0 || received.data !== null;
 }
 
-// The photos go before their expenses, so the server never waits for one.
+// The photos go after their expenses, so that one that fails does not stop what was written, nor the other photos.
+// Returns whether none has failed.
 async function sendPhotos(token) {
   const used = photosInUse(await readCopy());
+  let areSent = true;
   for (const photo of (await unsentPhotos()).filter(({ code }) => used.has(code))) {
-    const options = { method: "POST", headers: { "X-CSRFToken": token }, body: photo.blob };
-    const { saved } = await (await call(`/fotos/${photo.code}`, options, PHOTOS_TIMEOUT_MS)).json();
-    await (saved ? keepSentPhoto(photo.code, photo.blob) : keepRefusedPhoto(photo));
+    try {
+      await sendPhoto(token, photo);
+    } catch (error) {
+      console.warn("Photo not sent", error);
+      areSent = false;
+    }
   }
+  return areSent;
+}
+
+async function sendPhoto(token, photo) {
+  const blob = await opened(photo);
+  if (!blob) {
+    return;
+  }
+  const options = { method: "POST", headers: { "X-CSRFToken": token }, body: blob };
+  const { saved } = await (await call(`/fotos/${photo.code}`, options, PHOTOS_TIMEOUT_MS)).json();
+  await (saved ? keepSentPhoto(photo.code, blob) : keepRefusedPhoto(photo, blob));
 }
 
 function photosInUse({ expenses, changes }) {
@@ -102,12 +119,12 @@ async function exchange() {
   let hasNews = false;
   let rounds = 0;
   do {
-    await sendPhotos(token);
     hasNews = (await sendChanges(token)) || hasNews;
     rounds += 1;
   } while (rounds < MAX_ROUNDS && (await readCopy()).changes.some((change) => !change.problem));
+  const areSent = await sendPhotos(token);
   await forgetUnusedPhotos(photosInUse(await readCopy()));
-  return hasNews;
+  return { hasNews, areSent };
 }
 
 let running = null;
@@ -118,9 +135,10 @@ async function run() {
   do {
     isAsked = false;
     try {
-      hasNews = (await exchange()) || hasNews;
+      const done = await exchange();
+      hasNews ||= done.hasNews;
       // The coverage may have been lost just after the last answer.
-      connection.isReachable = navigator.onLine;
+      connection.isReachable = done.areSent && navigator.onLine;
     } catch (error) {
       console.warn("The server does not answer", error);
       connection.isReachable = false;

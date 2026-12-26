@@ -17,7 +17,7 @@ const MODULES = [
   "store",
   "sync",
 ].map((name) => `/static/${name}.js`);
-const SCREENS = /^\/($|gastos|estadisticas|vehiculos|apuntar|revisar|diferencias)/;
+const SCREENS = /^\/($|gastos|estadisticas|vehiculos|apuntar|revisar|diferencias|acerca)/;
 
 async function keepFiles() {
   const cache = await caches.open(VERSION);

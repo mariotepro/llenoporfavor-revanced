@@ -245,6 +245,14 @@ def with_photo(signed_in, car):
     return "toll"
 
 
+def test_a_photo_that_arrives_after_its_expense_leaves_with_it(signed_in, car):
+    assert signed_in.change(changed("expense", "toll", WITH_PHOTO))["results"] == SAVED
+    assert signed_in.post("/fotos/one", data=JPEG).json == {"saved": True}
+    version = signed_in.change()["data"]["expenses"][0]["version"]
+    assert signed_in.change(changed("expense", "toll", None, "gone", [version]))["results"] == SAVED
+    assert signed_in.get("/fotos/one").status_code == 404
+
+
 def test_only_the_owner_sees_a_photo(signed_in, stranger, with_photo):
     answer = signed_in.get("/fotos/one")
     assert (answer.data, answer.mimetype, answer.headers["Cache-Control"]) == (JPEG, "image/jpeg", "no-store")

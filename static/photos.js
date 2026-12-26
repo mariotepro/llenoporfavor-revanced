@@ -8,6 +8,8 @@ const SIDE = 1800;
 const QUALITIES = [0.8, 0.6, 0.4, 0.2];
 // Together they have to fit in what the server accepts.
 const MAX_BYTES = 550 * 1024;
+const NEEDS_COVERAGE = "Hace falta cobertura para verla";
+const LOST = "Esta foto no se ha guardado bien. Quítala y vuelve a añadirla.";
 
 async function shrink(file) {
   const image = await createImageBitmap(file);
@@ -40,7 +42,7 @@ function thumbnail(photo, number) {
     })
     .catch((error) => {
       console.warn("Photo not seen", error);
-      button.replaceWith(h("small", {}, "Hace falta cobertura para verla"));
+      button.replaceWith(h("small", {}, error.status === 404 ? LOST : NEEDS_COVERAGE));
     });
   return button;
 }

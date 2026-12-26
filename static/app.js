@@ -3,7 +3,7 @@
 import { change, keepMine, keepOther, view } from "./copy.js";
 import { h, icon, spoken } from "./dom.js";
 import { chooseKind, editExpense, editVehicle, newExpense, review } from "./editors.js";
-import { chooseVehicle, conflicts, expenses, home, statistics, vehicle, vehicles } from "./screens.js";
+import { about, chooseVehicle, conflicts, expenses, home, statistics, vehicle, vehicles } from "./screens.js";
 import { currentUser, forgetAll, forgetPhotos, myPhotos, readCopy, updateCopy } from "./store.js";
 import { closeSession, connection, openWithForm, synchronize } from "./sync.js";
 
@@ -21,6 +21,7 @@ const SCREENS = [
   [/^\/apuntar\/([^/]+)\/([^/]+)$/, newExpense],
   [/^\/revisar\/([^/]+)$/, review],
   [/^\/diferencias$/, conflicts],
+  [/^\/acerca$/, about],
 ];
 const SECTIONS = [
   ["/", "home", "Inicio"],
@@ -127,6 +128,7 @@ function accountMenu({ name, is_admin: isAdmin }) {
       h("a.button.secondary", { href: "/contrasena" }, "Cambiar contraseña"),
       isAdmin && button("Crear una invitación", () => withCoverage(() => openWithForm("/invitar"))),
       h("a.button.secondary", { href: "/privacidad" }, "Qué guarda la app"),
+      h("a.button.secondary", { href: "/acerca" }, "Acerca de"),
       warning,
       button("Salir", signOut),
     ),

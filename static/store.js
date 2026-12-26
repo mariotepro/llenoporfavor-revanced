@@ -6,9 +6,12 @@ const COPIES = "copies";
 const PHOTOS = "photos";
 const USER = "user";
 // The photos of the expenses share their place with those that wait to be read, whose codes go before these.
+// Both have the same length, so the code of a photo starts at the same point.
 const UNSENT = "~1";
 const SENT = "~2";
 const DAY_MS = 24 * 60 * 60 * 1000;
+const READ_MS = 5000;
+const JPEG = { type: "image/jpeg" };
 
 function finished(request) {
   return new Promise((resolve, reject) => {
@@ -64,33 +67,64 @@ export async function enter(user) {
   await ask(COPIES, (store) => store.put({ ...emptyCopy(user), ...copy, user }), "readwrite");
 }
 
+// Safari can lose what is inside a Blob that comes from here, so the photos are kept as bytes.
+// Trying to read a lost one may never end.
+function bytesOf(blob) {
+  const tooSlow = new Promise((_, reject) => {
+    setTimeout(() => reject(new Error("The photo cannot be read")), READ_MS);
+  });
+  return Promise.race([blob.arrayBuffer(), tooSlow]);
+}
+
+// The versions before 0.8 kept Blobs.
+const asBlob = (kept) => (kept instanceof Blob ? kept : new Blob([kept], JPEG));
+
+// Returns a photo that can be used, or nothing if it is lost.
+export async function opened({ bytes, blob }) {
+  try {
+    return asBlob(bytes ?? (await bytesOf(blob)));
+  } catch (error) {
+    console.warn("Photo lost", error);
+    return null;
+  }
+}
+
 // Photos of whoever uses the app now, the oldest first.
 export async function myPhotos() {
   const all = await ask(PHOTOS, (store) => store.getAll(IDBKeyRange.upperBound(UNSENT)));
-  return all.filter((item) => item.user === currentUser()).sort((a, b) => a.at - b.at);
+  const mine = all.filter((item) => item.user === currentUser()).sort((a, b) => a.at - b.at);
+  return mine.map((item) => ({ ...item, photos: item.photos.map(asBlob) }));
 }
 
-export const keepPhotos = (item) =>
-  ask(PHOTOS, (store) => store.put({ user: currentUser(), at: Date.now(), ...item }), "readwrite");
+export async function keepPhotos({ photos, ...item }) {
+  const bytes = await Promise.all(photos.map(bytesOf));
+  await ask(PHOTOS, (store) => store.put({ user: currentUser(), at: Date.now(), ...item, photos: bytes }), "readwrite");
+}
+
 export const forgetPhotos = (id) => ask(PHOTOS, (store) => store.delete(id), "readwrite");
 
 // Keeps a photo of an expense until the server has it.
-export const keepPhoto = (code, blob) =>
-  ask(PHOTOS, (store) => store.put({ id: UNSENT + code, user: currentUser(), at: Date.now(), code, blob }), "readwrite");
+export async function keepPhoto(code, blob) {
+  const photo = { id: UNSENT + code, user: currentUser(), at: Date.now(), code, bytes: await bytesOf(blob) };
+  await ask(PHOTOS, (store) => store.put(photo), "readwrite");
+}
+
+// Keeps only here a photo that the server does not want.
+export async function keepRefusedPhoto({ id, user, at, code }, blob) {
+  const photo = { id, user, at, code, bytes: await bytesOf(blob), isRefused: true };
+  await ask(PHOTOS, (store) => store.put(photo), "readwrite");
+}
 
 // Keeps a photo that the server also has, to see it without coverage.
 export async function keepSentPhoto(code, blob) {
-  await ask(PHOTOS, (store) => store.put({ id: SENT + code, code, blob }), "readwrite");
+  const bytes = await bytesOf(blob);
+  await ask(PHOTOS, (store) => store.put({ id: SENT + code, code, bytes }), "readwrite");
   await forgetPhotos(UNSENT + code);
 }
 
-// The server does not want it, so it stays only here.
-export const keepRefusedPhoto = (photo) =>
-  ask(PHOTOS, (store) => store.put({ ...photo, isRefused: true }), "readwrite");
-
 export async function photoOf(code) {
   const [sent, unsent] = await Promise.all([SENT, UNSENT].map((place) => ask(PHOTOS, (store) => store.get(place + code))));
-  return (sent ?? unsent)?.blob;
+  return (sent && (await opened(sent))) ?? (unsent && (await opened(unsent)));
 }
 
 export async function unsentPhotos() {
@@ -100,10 +134,14 @@ export async function unsentPhotos() {
 
 // Forgets the photos that no expense has any more. A photo is kept before its expense, so the unsent ones wait for a day.
 export async function forgetUnusedPhotos(used) {
-  const all = await ask(PHOTOS, (store) => store.getAll(IDBKeyRange.lowerBound(UNSENT)));
-  const isOld = ({ id, user, at }) => id >= SENT || (user === currentUser() && at < Date.now() - DAY_MS);
-  for (const { id } of all.filter((photo) => !used.has(photo.code) && isOld(photo))) {
-    await forgetPhotos(id);
+  // Only the names, because all the photos together may not fit in the memory.
+  const ids = await ask(PHOTOS, (store) => store.getAllKeys(IDBKeyRange.lowerBound(UNSENT)));
+  for (const id of ids.filter((one) => !used.has(one.slice(UNSENT.length)))) {
+    // Another window may have deleted it meanwhile.
+    const photo = await ask(PHOTOS, (store) => store.get(id));
+    if (id >= SENT || (photo?.user === currentUser() && photo.at < Date.now() - DAY_MS)) {
+      await forgetPhotos(id);
+    }
   }
 }
 
