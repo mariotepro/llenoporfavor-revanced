@@ -10,6 +10,7 @@ import {
   daysLeft,
   euros,
   matches,
+  paid,
   per100Km,
   show,
   showDay,
@@ -178,7 +179,7 @@ export function expenses({ vehicles, expenses: all, query }) {
 
 function fuelFigures(expenses, vehicles) {
   const fills = expenses.filter((e) => e.kind === "repostaje");
-  const measured = fills.filter((e) => e.hundredths);
+  const measured = paid(fills).filter((e) => e.hundredths);
   const hundredths = measured.reduce((sum, e) => sum + e.hundredths, 0);
   const trips = vehicles.flatMap((v) => consumption(fills.filter((e) => e.vehicle === v.code)));
   const used = per100Km(trips);
@@ -199,15 +200,15 @@ function fuelFigures(expenses, vehicles) {
 
 function workFigures(expenses, vehicles, on) {
   const work = upkeep(expenses);
+  const sums = addUp(work, "kind");
   const name = (code) => vehicles.find((v) => v.code === code).name;
   return [
     card(h("p", {}, "En total"), big(euros(total(work)))),
-    work.length > 0 && [
-      card(h("h2", {}, "Por tipo"), bars(addUp(work, "kind"), nameOf)),
+    sums.length > 0 && [
+      card(h("h2", {}, "Por tipo"), bars(sums, nameOf)),
       on.size > 1 && card(h("h2", {}, "Por vehículo"), bars(addUp(work, "vehicle"), name)),
-      h("h2", {}, "Historial"),
-      expenseList(work, vehicles),
     ],
+    work.length > 0 && [h("h2", {}, "Historial"), expenseList(work, vehicles)],
   ];
 }
 
@@ -334,6 +335,7 @@ export function vehicle({ vehicles: mine, expenses: all, params: [code] }) {
       parts.length ? h("dl.card", {}, parts) : quiet("Guarda aquí el aceite, las bombillas o la referencia de un repuesto."),
       v.notes && [h("h2", {}, "Notas"), h("p.card.note", {}, v.notes)],
       h("p.ends", {}, h("span", {}, "Total gastado"), h("b", {}, euros(total(own)))),
+      v.bought_on && quiet(`Desde que lo compraste: ${showDay(v.bought_on)}.`),
       link(address("/gastos", mine.length > 1 ? [code] : []), "Ver todos sus gastos"),
       link(`/vehiculos/${code}/cambiar`, "Cambiar datos"),
     ],
@@ -359,6 +361,7 @@ const FIELDS = {
   color: ["Color", (value) => catalog.colors[value][0]],
   plate: ["Matrícula", same],
   fuel: ["Combustible", same],
+  bought_on: ["Lo compraste el", date],
   inspection_due: ["La ITV vence el", date],
   insurance_due: ["El seguro vence el", date],
   insurer: ["Aseguradora", same],

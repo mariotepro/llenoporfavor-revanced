@@ -108,7 +108,7 @@ def vehicle(value: dict) -> dict:
     """Return the data of a vehicle."""
     if not text(value, "name", "name"):
         raise Wrong("name")
-    return {
+    found = {
         "name": value["name"],
         "icon": option(value, "icon", VEHICLES),
         "color": option(value, "color", COLORS),
@@ -122,6 +122,10 @@ def vehicle(value: dict) -> dict:
         "parts": parts(value),
         "notes": text(value, "notes", "long"),
     }
+    # The phones with an old version of the app do not know it, and must not delete it.
+    if "bought_on" in value:
+        found["bought_on"] = day(value, "bought_on")
+    return found
 
 
 def expense(value: dict) -> dict:

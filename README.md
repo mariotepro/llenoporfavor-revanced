@@ -2,7 +2,7 @@
 
 Una app web para el móvil con los gastos de tus vehículos: repostajes, mantenimiento, seguro e ITV. Es la segunda versión de un proyecto de fin de curso de 2015.
 
-Se pueden guardar los vehículos con su ficha, apuntar gastos con fotos o a mano buscarlos y ver estadísticas. Claude lee las fotos y resume qué se ha cambiado en las facturas de taller, y nada se guarda hasta que lo confirmas. La app entera funciona sin cobertura: el móvil guarda una copia, y lo que cambias se envía solo cuando vuelve la conexión. Las fotos se guardan con el gasto, en la misma base de datos. Leerlas sí necesita conexión. Para entrar hace falta una cuenta, que se crea con invitación.
+Se pueden guardar los vehículos con su ficha, apuntar gastos con fotos o a mano buscarlos y ver estadísticas. Claude lee las fotos y resume qué se ha cambiado en las facturas de taller, y nada se guarda hasta que lo confirmas. Si pones cuándo compraste un vehículo, los gastos de antes se guardan y se buscan, pero no suman. La app entera funciona sin cobertura: el móvil guarda una copia, y lo que cambias se envía solo cuando vuelve la conexión. Las fotos se guardan con el gasto, en la misma base de datos. Leerlas sí necesita conexión. Para entrar hace falta una cuenta, que se crea con invitación.
 
 ## Desarrollo
 
@@ -23,7 +23,7 @@ Las dependencias se cambian en los ficheros `.in` y se fijan con `uv pip compile
 
 1. Copia `compose.yaml` en el servidor. A su lado, crea un fichero `.env` con permisos `600` y dos valores: `LLENO_REGISTRY`, el registro de imágenes, y `LLENO_KEY`, la clave que firma las cookies. Crea la clave con `openssl rand -hex 32`. Si la cambias, todos tendrán que volver a entrar. Para leer fotos añade `ANTHROPIC_API_KEY`, una clave de la [API de Claude](https://platform.claude.com) con un límite de gasto al mes. Sin ella la app funciona, pero solo se apunta a mano.
 2. Arranca la app con `docker compose up -d`.
-3. Pon delante un proxy con HTTPS, porque sin él no se puede entrar. El proxy tiene que añadir la dirección del visitante al final de `X-Forwarded-For`. La app solo admite conexiones desde el propio servidor. Si el proxy está en otro sitio, cambia `127.0.0.1` en `compose.yaml` por una dirección a la que solo llegue el proxy.
+3. Pon delante un proxy con HTTPS, porque sin él no se puede entrar. El proxy tiene que añadir la dirección del visitante al final de `X-Forwarded-For`. La app solo admite conexiones desde el propio servidor. Si el proxy está en otro sitio, no cambies `compose.yaml`: añade a `.env` el valor `LLENO_BIND`, con la dirección y el puerto a los que solo llegue el proxy, como `DIRECCIÓN:PUERTO`.
 4. Crea el administrador con `docker compose exec llenoporfavor python passwords.py su-nombre`. Verás una contraseña temporal una sola vez; la app pide cambiarla al entrar.
 
 El mismo comando da una contraseña temporal a quien haya olvidado la suya y cierra sus sesiones.

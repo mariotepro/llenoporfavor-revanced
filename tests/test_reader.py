@@ -70,6 +70,22 @@ def test_what_is_not_in_the_photo_is_empty(read, claude):
     assert (values["km"], values["day"], values["doubtful"]) == ("", "", [])
 
 
+@pytest.mark.parametrize(
+    ("work", "note", "expected", "doubtful"),
+    [
+        ("Cambio de ruedas", "Neumático", "Cambio de ruedas", []),
+        ("", "Neumático 120/70\nVálvula", "Neumático 120/70", ["work"]),
+        ("", "Deducido: batería", "batería", ["work"]),
+        ("", "x" * 500, "x" * records.LIMITS["short"], ["work"]),
+        ("", "", "", ["work"]),
+    ],
+)
+def test_the_work_of_an_invoice_is_never_forgotten(read, claude, work, note, expected, doubtful):
+    claude.said.update(kind="neumaticos", work=work, note=note)
+    values = read(PHOTO).json["values"]
+    assert (values["work"], values["doubtful"]) == (expected, doubtful)
+
+
 def test_long_texts_are_cut(read, claude):
     claude.said.update(note="x" * 2500, place="x" * 500)
     values = read(PHOTO).json["values"]

@@ -36,14 +36,20 @@ function withChanges(copy, type) {
   return [...records.values()];
 }
 
+// Whether it was paid before the person bought the vehicle.
+export const isBefore = (expense, vehicle) => Boolean(vehicle.bought_on) && expense.day < vehicle.bought_on;
+
 // Returns the vehicles and the expenses as the person has left them, the latest expenses first.
 export function view(copy) {
   const vehicles = new Map(withChanges(copy, "vehicle").map((v) => [v.code, { ...v, last_km: v.km ?? 0, uses: 0 }]));
-  const expenses = withChanges(copy, "expense").filter((expense) => vehicles.has(expense.vehicle));
+  const all = withChanges(copy, "expense").filter((expense) => vehicles.has(expense.vehicle));
+  // The mark is only for the screens, so it does not go into the copy.
+  const expenses = all.map((expense) => ({ ...expense }));
   for (const expense of expenses) {
     const vehicle = vehicles.get(expense.vehicle);
     vehicle.uses += 1;
     vehicle.last_km = Math.max(vehicle.last_km, expense.km ?? 0);
+    expense.is_before = isBefore(expense, vehicle);
   }
   // Those of the same day stay in the order they were added, so turning the list first puts the last one above.
   expenses.reverse();

@@ -24,6 +24,7 @@ CAR = {
     "plate": "",
     "fuel": "Diésel",
     "km": None,
+    "bought_on": None,
     "inspection_due": None,
     "insurance_due": None,
     "insurer": "",

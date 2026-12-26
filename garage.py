@@ -56,7 +56,12 @@ UPDATE expenses SET kind = 'otro' WHERE kind = 'recarga';
 """
 # The first versions did not have them.
 NEW_COLUMNS = {
-    "vehicles": {"code": "TEXT NOT NULL DEFAULT ''", "version": "TEXT NOT NULL DEFAULT '1'"},
+    "vehicles": {
+        "code": "TEXT NOT NULL DEFAULT ''",
+        "version": "TEXT NOT NULL DEFAULT '1'",
+        # Version 0.6 did not have it. What was paid before that day was paid by another owner.
+        "bought_on": "TEXT",
+    },
     "expenses": {
         "version": "TEXT NOT NULL DEFAULT '1'",
         # Version 0.5 did not have it. It is a JSON list of codes.
@@ -65,7 +70,8 @@ NEW_COLUMNS = {
 }
 GIVE_CODES = "UPDATE vehicles SET code = lower(hex(randomblob(16))) WHERE code = ''"
 VEHICLES = """
-SELECT code, version, name, icon, color, plate, fuel, km, inspection_due, insurance_due, insurer, policy, parts, notes
+SELECT code, version, name, icon, color, plate, fuel, km, inspection_due, insurance_due, insurer, policy, parts, notes,
+    bought_on
 FROM vehicles WHERE user_id = ? ORDER BY id
 """
 EXPENSES = """
@@ -74,7 +80,7 @@ SELECT form_id AS code, expenses.version, vehicles.code AS vehicle, kind, day, c
 FROM expenses JOIN vehicles ON vehicles.id = vehicle_id WHERE user_id = ? ORDER BY expenses.id
 """
 FIND = {
-    "vehicle": "SELECT id, version, (SELECT count(*) FROM expenses WHERE vehicle_id = vehicles.id) AS expenses "
+    "vehicle": "SELECT id, version, bought_on, (SELECT count(*) FROM expenses WHERE vehicle_id = vehicles.id) AS expenses "
     "FROM vehicles WHERE user_id = ? AND code = ?",
     "expense": "SELECT expenses.id, expenses.version FROM expenses JOIN vehicles ON vehicles.id = vehicle_id "
     "WHERE user_id = ? AND form_id = ?",
@@ -84,10 +90,10 @@ ADD = {
     "vehicle": """
 INSERT INTO vehicles (
     user_id, code, version, name, icon, color, plate, fuel, km, inspection_due, insurance_due, insurer, policy, parts,
-    notes
+    notes, bought_on
 ) VALUES (
     :user_id, :code, :version, :name, :icon, :color, :plate, :fuel, :km, :inspection_due, :insurance_due, :insurer,
-    :policy, :parts, :notes
+    :policy, :parts, :notes, :bought_on
 )
 """,
     "expense": """
@@ -103,7 +109,7 @@ CHANGE = {
 UPDATE vehicles SET
     version = :version, name = :name, icon = :icon, color = :color, plate = :plate, fuel = :fuel, km = :km,
     inspection_due = :inspection_due, insurance_due = :insurance_due, insurer = :insurer, policy = :policy,
-    parts = :parts, notes = :notes
+    parts = :parts, notes = :notes, bought_on = :bought_on
 WHERE id = :id
 """,
     "expense": """
@@ -205,6 +211,7 @@ def save(db: sqlite3.Connection, user_id: int, change: dict) -> bool:
     row = {**value, "user_id": user_id, "code": change["code"], "version": change["version"]}
     if kind == "vehicle":
         row["parts"] = json.dumps(value["parts"])
+        row.setdefault("bought_on", current["bought_on"] if current else None)
     elif value["photos"] is not None:
         row["photos"] = json.dumps(value["photos"])
     if current:

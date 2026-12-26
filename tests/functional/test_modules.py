@@ -62,6 +62,41 @@ def expense(day="2027-01-10", cents=1000, **values):
     return {"day": day, "cents": cents, **empty, "work": "", "place": "", "note": "", **values}
 
 
+TIRE = "Neumáticos\nOpenbikes\nNeumático Dunlop 120-70/17, 1 unidad"
+OIL = "Mantenimiento\nAceite y filtros\nTaller\nAceite 5W30, 5 litros\nBujías"
+
+
+@pytest.mark.parametrize(
+    ("text", "wanted", "is_found"),
+    [
+        (TIRE, "cambiar rueda", True),
+        (TIRE, "Cambio de las ruedas", True),
+        (TIRE, "cubiertas dunlop", True),
+        (TIRE, "neum", True),
+        (TIRE, "120-70/17", True),
+        (TIRE, "cambiar aceite", False),
+        (TIRE, "rueda michelin", False),
+        (OIL, "bujia", True),
+        (OIL, "sustitución del filtro", True),
+        (OIL, "5w30", True),
+        (OIL, "rueda", False),
+        (OIL, "cambio", False),
+        ("Reparación\nCambio de batería", "cambiar", True),
+        ("Reparación\nCambio de batería", "reparar baterias", True),
+        ("Lámpara de cruce", "bombillas", True),
+        ("Escobillas", "limpiaparabrisas", True),
+        (OIL, " ", True),
+    ],
+)
+def test_search_with_other_words(figures, text, wanted, is_found):
+    assert figures("matches", text, wanted) is is_found
+
+
+def test_only_the_lines_that_match_are_shown(figures):
+    assert figures("excerpt", "Válvula\nNeumático Dunlop\nEquilibrado", "cambiar rueda") == "Neumático Dunlop"
+    assert figures("excerpt", "Válvula", "") == ""
+
+
 @pytest.mark.parametrize(
     ("text", "decimals", "number"),
     [
@@ -175,11 +210,12 @@ TYPED = {"name": " Passat ", "icon": "berlina", "color": "rojo", "fuel": "Diése
 
 
 def test_a_vehicle_of_the_form(forms):
-    fields = {**TYPED, "km": "212.000", "insurance_due": "2027-05-01", "notes": "Uno\r\ndos"}
+    fields = {**TYPED, "km": "212.000", "bought_on": "2024-03-01", "insurance_due": "2027-05-01", "notes": "Uno\r\ndos"}
     assert forms("vehicleOf", fields, ["Aceite", "", "Bujía"], ["5W-30", "", ""]) == {
         **CAR,
         "plate": "0000 BBB",
         "km": 212000,
+        "bought_on": "2024-03-01",
         "insurance_due": "2027-05-01",
         "notes": "Uno\ndos",
         "parts": [["Aceite", "5W-30"], ["Bujía", ""]],
@@ -193,6 +229,7 @@ def test_a_vehicle_of_the_form(forms):
         ({"name": "x" * 31}, [], "Nombre: escribe 30 caracteres"),
         ({"km": "muchos"}, [], "Kilómetros: escribe un número sin decimales ni letras, 9.999.999 como mucho."),
         ({"km": "10000000"}, [], "Kilómetros: escribe un número"),
+        ({"bought_on": "ayer"}, [], "Lo compraste el: elige una fecha"),
         ({"insurance_due": "mañana"}, [], "Seguro: elige una fecha"),
         ({"inspection_due": "2100-01-01"}, [], "ITV: elige una fecha"),
         ({"inspection_due": "1949-12-31"}, [], "ITV: elige una fecha"),
@@ -307,6 +344,22 @@ def test_only_what_is_not_clear_is_open(forms, said, kind, look):
 def saved(kind, code, **values):
     """Something as the server returns it."""
     return {**(CAR if kind == "vehicle" else TOLL), "code": code, "version": "one", **values}
+
+
+@pytest.mark.parametrize(("bought_on", "marks"), [(None, [0, 0]), ("2027-01-10", [0, 1]), ("2027-01-11", [1, 1])])
+def test_what_another_owner_paid_is_marked(phone, bought_on, marks):
+    expenses = [saved("expense", "first", day="2027-01-09"), saved("expense", "second", day="2027-01-10")]
+    end = phone({"vehicles": [saved("vehicle", "car", bought_on=bought_on)], "expenses": expenses})
+    assert [(e["code"], e["is_before"]) for e in end["view"]["expenses"]] == [("second", marks[0]), ("first", marks[1])]
+    assert end["copy"]["expenses"] == expenses
+
+
+def test_what_another_owner_paid_does_not_add_up(figures):
+    expenses = [expense(kind="itv"), expense(kind="itv", is_before=True), expense("2026-12-10", 9000, is_before=True)]
+    assert figures("total", expenses) == 1000
+    assert figures("addUp", expenses, "kind") == [["itv", 1000]]
+    assert [column["euros"] for column in figures("chart", expenses, NOW)["columns"]][-2:] == ["0", "10"]
+    assert figures("versusLastMonth", expenses, NOW) is None
 
 
 SERVER = {"vehicles": [saved("vehicle", "car")], "expenses": [saved("expense", "toll"), saved("expense", "other")]}

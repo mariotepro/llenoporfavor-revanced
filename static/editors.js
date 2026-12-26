@@ -1,7 +1,7 @@
 // Screens where something is written: the forms of the vehicles and the expenses, and the photos.
 
 import { catalog, groupOf, nameOf } from "./catalog.js";
-import { newCode, NOTHING } from "./copy.js";
+import { isBefore, newCode, NOTHING } from "./copy.js";
 import { h, icon } from "./dom.js";
 import { show, showDay, today } from "./figures.js";
 import { doubt, dueOf, expenseOf, Mistake, somethingUseful, toCheck, vehicleOf, written } from "./forms.js";
@@ -56,6 +56,7 @@ const EMPTY_VEHICLE = {
   plate: "",
   fuel: "Gasolina",
   km: null,
+  bought_on: null,
   inspection_due: null,
   insurance_due: null,
   insurer: "",
@@ -114,6 +115,11 @@ function vehicleFields(v) {
       "Kilómetros",
       { name: "km", value: v.km === null ? "" : show(v.km), inputmode: "numeric" },
       h("small", {}, "Después se ponen al día con cada gasto."),
+    ),
+    field(
+      "Lo compraste el",
+      { type: "date", name: "bought_on", value: v.bought_on },
+      h("small", {}, "Los gastos de antes se guardan, pero no suman. Si no pones fecha, suman todos."),
     ),
     h(
       "div.pair",
@@ -344,7 +350,8 @@ function newExpenseForm({ vehicle, expenses, actions, ...rest }) {
   const others = expensesOf(expenses, vehicle);
   const onSaved = async (value) => {
     await forgetPhotos(rest.record.code);
-    await actions.go("/gastos", ["Gasto guardado.", somethingUseful(value, others)].filter(Boolean).join(" "));
+    const told = isBefore(value, vehicle) ? "No suma, porque es de antes de tu compra." : somethingUseful(value, others);
+    await actions.go("/gastos", ["Gasto guardado.", told].filter(Boolean).join(" "));
   };
   return expenseForm({ ...rest, vehicle, others, onSaved, label: "Guardar gasto" }, actions);
 }
