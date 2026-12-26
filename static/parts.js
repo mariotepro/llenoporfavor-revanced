@@ -9,6 +9,8 @@ const DUES = { insurance_due: "Seguro", inspection_due: "ITV" };
 const DOT = 14;
 const LONG = 9;
 const LONGEST = 13;
+const LONG_WRITTEN = 6;
+const LONGEST_WRITTEN = 8;
 
 export const link = (href, text) => h("a.button.secondary", { href }, text);
 
@@ -17,6 +19,23 @@ export function big(text) {
   const size = [text.length > LONG && "long", text.length > LONGEST && "longest"].filter(Boolean);
   return h(["strong", "big", ...size].join("."), {}, text);
 }
+
+// Field for the number that matters most. It is as wide as what is written, so that its unit stays next to it.
+export function bigInput(attributes, unit) {
+  const fit = () => {
+    const { length } = input.value || input.placeholder;
+    input.style.setProperty("--letters", length);
+    line.classList.toggle("long", length > LONG_WRITTEN);
+    line.classList.toggle("longest", length > LONGEST_WRITTEN);
+  };
+  const input = h("input", { autocomplete: "off", input: fit, ...attributes });
+  const line = h("span.line.written", {}, input, h("b", { "aria-hidden": "true" }, unit));
+  fit();
+  return line;
+}
+
+export const row = (name, attributes, hint) =>
+  h("label", {}, h("span", {}, name, hint && h("small", {}, hint)), h("input", { autocomplete: "off", ...attributes }));
 
 function entry({ href, art, title, under, detail, notice, value, below, isUrgent }) {
   return h(
@@ -166,11 +185,24 @@ function stars() {
   return svg("svg", { viewBox: "0 0 20 20" }, dots);
 }
 
+const band = () => h("span.band", { "aria-hidden": "true" }, stars(), "E");
+
 // Draws a number plate. Only the Spanish ones since 2000 have a known shape, so the others go without the blue band.
 export function plate(text) {
   const [, digits, letters] = PLATE.exec(text) ?? [];
-  const band = digits && h("span.band", { "aria-hidden": "true" }, stars(), "E");
-  return h("span.plate", {}, band, h("span.number", {}, digits ? `${digits} ${letters}` : text));
+  return h("span.plate", {}, digits && band(), h("span.number", {}, digits ? `${digits} ${letters}` : text));
+}
+
+export function plateInput(attributes) {
+  const blue = band();
+  const check = () => {
+    const text = input.value.trim().toUpperCase();
+    blue.hidden = Boolean(text) && !PLATE.test(text);
+  };
+  const hints = { placeholder: "0000 BBB", autocapitalize: "characters", autocomplete: "off" };
+  const input = h("input", { ...hints, input: check, ...attributes });
+  check();
+  return h("span.plate", {}, blue, input);
 }
 
 export const vehicleLine = (vehicle) =>

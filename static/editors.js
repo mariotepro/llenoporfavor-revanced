@@ -1,17 +1,16 @@
-// Screens where something is written: the forms of the vehicles and the expenses, and the photos.
+// Screens where something is written: the forms of the expenses, and the photos.
 
 import { catalog, groupOf, nameOf } from "./catalog.js";
 import { isBefore, newCode, NOTHING } from "./copy.js";
-import { h, icon } from "./dom.js";
-import { show, showDay, today } from "./figures.js";
-import { doubt, dueOf, expenseOf, Mistake, somethingUseful, toCheck, vehicleOf, written } from "./forms.js";
-import { big, deletion, vehicleLine } from "./parts.js";
+import { h, icon, spoken } from "./dom.js";
+import { dayBefore, show, showDay, showLongDay, today } from "./figures.js";
+import { doubt, dueOf, expenseOf, Mistake, somethingUseful, toCheck, WORK_NAMES, written } from "./forms.js";
+import { big, bigInput, deletion, row, vehicleLine } from "./parts.js";
 import { gallery, picker } from "./photos.js";
+import { complain, problemLine, suggestions, vehicleChange } from "./saving.js";
 import { forgetPhotos, keepPhoto, keepPhotos } from "./store.js";
 import { askClaude, connection, openPhoto } from "./sync.js";
 
-const EMPTY_PARTS = 3;
-const NOT_KEPT = "No hemos podido guardarlo en este móvil. Libera espacio y prueba otra vez.";
 const WORKS = [
   "Cambio de ruedas",
   "Aceite y filtros",
@@ -21,203 +20,106 @@ const WORKS = [
   "Líquido de frenos",
   "Limpiaparabrisas",
 ];
-const PARTS = [
-  "Aceite",
-  "Bombilla de cruce",
-  "Bombilla de posición",
-  "Neumáticos",
-  "Presión",
-  "Batería",
-  "Filtro de aceite",
-  "Pastillas de freno",
-];
 const DUE_FIELDS = { seguro: "insurance_due", itv: "inspection_due" };
 
-const problemLine = (text = "") => h("p.problem", { role: "alert", hidden: !text }, text);
-const suggestions = (id, options) => h("datalist", { id }, options.map((option) => h("option", {}, option)));
 const choices = (pairs, chosen) =>
   pairs.map(([value, name]) => h("option", { value, selected: value === chosen }, name));
 
-function complain(line, error) {
-  if (!(error instanceof Mistake)) {
-    console.warn("Not saved in this phone", error);
-  }
-  line.textContent = error instanceof Mistake ? error.message : NOT_KEPT;
-  line.hidden = false;
-  line.scrollIntoView({ block: "center" });
-}
+/* Expenses */
 
-/* Vehicles */
-
-const EMPTY_VEHICLE = {
-  name: "",
-  icon: "utilitario",
-  color: "rojo",
-  plate: "",
-  fuel: "Gasolina",
-  km: null,
-  bought_on: null,
-  inspection_due: null,
-  insurance_due: null,
-  insurer: "",
-  policy: "",
-  parts: [],
-  notes: "",
+const FIELDS = {
+  fuel: ["amount", "day", "units", "price", "km", "place", "note"],
+  upkeep: ["amount", "day", "work", "km", "place", "note"],
+  due: ["amount", "day", "due", "km", "place", "note"],
+  other: ["amount", "day", "km", "place", "note"],
+  unnamed: ["amount", "day", "work", "km", "place", "note"],
 };
+const IN_ROWS = ["units", "price", "due", "km", "place"];
+// The odometer is only asked at once when it is useful for the history or for the consumption.
+const secondOf = (kind) => (["fuel", "upkeep"].includes(groupOf(kind)) ? ["place", "note"] : ["km", "place", "note"]);
 
-function partFields([part, detail], index) {
-  const maxlength = catalog.limits.short;
-  const name = { name: "part", value: part, maxlength, list: "known", placeholder: "Aceite" };
-  const value = { name: "detail", value: detail, maxlength, placeholder: "5W-30", autocomplete: "off" };
+function amountField(value, isUpkeep) {
+  const attributes = { name: "amount", value, inputmode: "decimal", placeholder: "0,00", required: !isUpkeep };
   return h(
-    "div.pair",
+    "label.amount",
     {},
-    h("input", { ...name, "aria-label": `Dato ${index + 1}` }),
-    h("input", { ...value, "aria-label": `Valor ${index + 1}` }),
+    spoken("Importe en €"),
+    bigInput(attributes, "€"),
+    isUpkeep && h("small", {}, "Si no te ha costado nada, déjalo vacío."),
   );
 }
 
-function iconChoice([key, name], chosen) {
-  const input = h("input", { type: "radio", name: "icon", value: key, checked: key === chosen });
-  return h("label", {}, input, icon(key), h("small", {}, name));
+// The two usual days take one tap, and the calendar is under the third button.
+function dayField(value) {
+  const text = h("p.day");
+  const input = h("input", { type: "date", name: "day", value, max: today(), required: true, "aria-label": "Fecha" });
+  const usual = [
+    ["Hoy", today()],
+    ["Ayer", dayBefore(today())],
+  ].map(([name, day]) => {
+    const click = () => {
+      input.value = day;
+      // So that the app knows that something has changed.
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    return { day, button: h("button.pill", { type: "button", click }, name) };
+  });
+  const other = h("label.pill", {}, "Otro día", input);
+  const update = () => {
+    const isUsual = usual.some(({ day }) => day === input.value);
+    text.textContent = input.value ? showLongDay(input.value) : "Elige la fecha";
+    text.classList.toggle("urgent", !input.value);
+    usual.forEach(({ day, button }) => button.setAttribute("aria-pressed", `${day === input.value}`));
+    other.classList.toggle("on", Boolean(input.value) && !isUsual);
+  };
+  input.addEventListener("input", update);
+  update();
+  return h("div.when", {}, text, h("div.pills", {}, usual.map(({ button }) => button), other));
 }
 
-function vehicleFields(v) {
-  const { limits } = catalog;
-  const field = (label, attributes, ...more) =>
-    h("label", {}, label, h("input", { autocomplete: "off", ...attributes }), more);
-  const free = Math.min(EMPTY_PARTS, limits.parts - v.parts.length);
-  const parts = [...v.parts, ...Array.from({ length: free }, () => ["", ""])];
-  const colors = Object.entries(catalog.colors).map(([key, [name]]) => [key, name]);
-  const fuels = catalog.fuels.map((fuel) => [fuel, fuel]);
-  return [
-    field("Nombre", {
-      name: "name",
-      value: v.name,
-      maxlength: limits.name,
-      placeholder: "Por ejemplo, Passat",
-      required: true,
-    }),
-    h(
-      "fieldset",
-      {},
-      h("legend", {}, "Tipo"),
-      h("div.icons", {}, Object.entries(catalog.vehicles).map((one) => iconChoice(one, v.icon))),
-    ),
-    h("label", {}, "Color del dibujo", h("select", { name: "color" }, choices(colors, v.color))),
-    h(
-      "div.pair",
-      {},
-      field("Matrícula", { name: "plate", value: v.plate, maxlength: limits.plate, autocapitalize: "characters" }),
-      h("label", {}, "Combustible", h("select", { name: "fuel" }, choices(fuels, v.fuel))),
-    ),
-    field(
-      "Kilómetros",
-      { name: "km", value: v.km === null ? "" : show(v.km), inputmode: "numeric" },
-      h("small", {}, "Después se ponen al día con cada gasto."),
-    ),
-    field(
-      "Lo compraste el",
-      { type: "date", name: "bought_on", value: v.bought_on },
-      h("small", {}, "Los gastos de antes se guardan, pero no suman. Si no pones fecha, suman todos."),
-    ),
-    h(
-      "div.pair",
-      {},
-      field("El seguro vence el", { type: "date", name: "insurance_due", value: v.insurance_due }),
-      field("La ITV vence el", { type: "date", name: "inspection_due", value: v.inspection_due }),
-      field("Aseguradora", { name: "insurer", value: v.insurer, maxlength: limits.short }),
-      field("Póliza", { name: "policy", value: v.policy, maxlength: limits.short }),
-    ),
-    h(
-      "fieldset",
-      {},
-      h("legend", {}, "Ficha"),
-      parts.map((part, index) => partFields(part, index)),
-      suggestions("known", PARTS),
-      h("small", {}, "Si necesitas más huecos, guarda y vuelve a entrar."),
-    ),
-    h("label", {}, "Notas", h("textarea", { name: "notes", rows: 4, maxlength: limits.long }, v.notes)),
-  ];
+function workField(value, kind) {
+  const group = groupOf(kind);
+  const isUpkeep = group === "upkeep";
+  const hint = isUpkeep ? { list: "works", placeholder: "Cambio de ruedas" } : { placeholder: "Informe del vehículo" };
+  const input = h("input", { name: "work", value, maxlength: catalog.limits.short, required: !isUpkeep, ...hint });
+  return h("label.title", {}, WORK_NAMES[group], input, isUpkeep && suggestions("works", WORKS));
 }
 
-export function editVehicle({ vehicles, params: [code], actions }) {
-  const saved = vehicles.find((v) => v.code === code);
-  if (code && !saved) {
-    return null;
-  }
-  const isNew = !saved;
-  const record = { type: "vehicle", code: code ?? newCode(), seen: saved?.version ?? NOTHING };
-  const problem = problemLine();
-  const page = `/vehiculos/${record.code}`;
-  const submit = async (event) => {
-    event.preventDefault();
-    const data = new FormData(event.target);
-    try {
-      const value = vehicleOf(Object.fromEntries(data), data.getAll("part"), data.getAll("detail"));
-      await actions.save([{ ...record, value }]);
-      actions.go(page, isNew ? "Vehículo guardado." : "Cambios guardados.");
-    } catch (error) {
-      complain(problem, error);
-    }
-  };
-  const remove = async () => {
-    try {
-      await actions.save([{ ...record, value: null }]);
-      actions.go("/vehiculos", "Vehículo borrado.");
-    } catch (error) {
-      complain(problem, error);
-    }
-  };
-  const warning = saved && `Se borrarán ${saved.name} y todos sus gastos (${saved.uses}).`;
-  return {
-    title: isNew ? "Añadir vehículo" : "Cambiar datos",
-    back: isNew ? "/vehiculos" : page,
-    isForm: true,
-    body: [
-      h("form", { submit }, vehicleFields(saved ?? EMPTY_VEHICLE), problem, h("button", {}, "Guardar vehículo")),
-      saved && deletion("Borrar vehículo", warning, remove),
-    ],
-  };
-}
-
-/* Expenses */
-
-const SHORT = { fuel: ["amount", "day", "units", "price"] };
-const LONG = { upkeep: ["work", "km", "place", "note"], due: ["km", "due", "place", "note"] };
-const shortOf = (kind) => SHORT[groupOf(kind)] ?? ["amount", "day"];
-const longOf = (kind) => LONG[groupOf(kind)] ?? ["km", "place", "note"];
-
-function expenseField(name, fields, kind, vehicle) {
-  const { limits } = catalog;
-  const value = fields[name];
-  const isUpkeep = groupOf(kind) === "upkeep";
-  const decimal = { name, value, inputmode: "decimal", autocomplete: "off" };
-  const label = (text, attributes, ...more) => h("label", {}, text, h("input", { name, value, ...attributes }), more);
+function rowField(name, value, vehicle) {
+  const decimal = { name, value, inputmode: "decimal" };
   switch (name) {
-    case "amount":
-      return label("Importe en €", { ...decimal, placeholder: isUpkeep && "Sin coste", required: !isUpkeep });
-    case "day":
-      return label("Fecha", { type: "date", max: today(), required: true });
     case "units":
-      return label("Litros", decimal);
+      return row("Litros", { ...decimal, placeholder: "0,00" });
     case "price":
-      return label("€ por litro", decimal);
-    case "work": {
-      const hint = { placeholder: "Por ejemplo, cambio de ruedas", list: "works", maxlength: limits.short };
-      return label("Qué se ha hecho", hint, suggestions("works", WORKS));
-    }
+      return row("€ por litro", { ...decimal, placeholder: "0,000" });
     case "km": {
-      const last = vehicle.last_km > 0 && h("small", {}, `Los últimos: ${show(vehicle.last_km)}`);
-      return label("Kilómetros", { inputmode: "numeric", autocomplete: "off" }, last);
+      const last = vehicle.last_km > 0 && `Los últimos: ${show(vehicle.last_km)}`;
+      return row("Kilómetros", { name, value, inputmode: "numeric", placeholder: "0" }, last);
     }
     case "due":
-      return label("Vence el", { type: "date" }, h("small", {}, "Te avisaremos en el inicio."));
-    case "place":
-      return label("Sitio", { maxlength: limits.short });
+      return row("Vence el", { name, value, type: "date" }, "Te avisaremos en el inicio.");
     default:
-      return h("label", {}, "Nota", h("textarea", { name, rows: isUpkeep ? 5 : 2, maxlength: limits.long }, value));
+      return row("Sitio", { name, value, maxlength: catalog.limits.short, placeholder: "Dónde ha sido" });
   }
+}
+
+function noteField(value, isUpkeep) {
+  const attributes = { name: "note", rows: isUpkeep ? 5 : 3, maxlength: catalog.limits.long };
+  return h("label", {}, "Nota", h("textarea", attributes, value));
+}
+
+// Draws some of the fields, always in the same order: first how much and when.
+function drawFields(names, { fields, kind, vehicle }) {
+  const has = (name) => names.includes(name);
+  const isUpkeep = groupOf(kind) === "upkeep";
+  const rows = IN_ROWS.filter(has).map((name) => rowField(name, fields[name], vehicle));
+  return [
+    has("amount") && amountField(fields.amount, isUpkeep),
+    has("day") && dayField(fields.day),
+    has("work") && workField(fields.work, kind),
+    rows.length > 0 && h("div.rows", {}, rows),
+    has("note") && noteField(fields.note, isUpkeep),
+  ];
 }
 
 function summaryOf(fields, kind, rest) {
@@ -238,25 +140,32 @@ function summaryOf(fields, kind, rest) {
   );
 }
 
-// Draws the fields of a kind. After reading photos, only those to look at are open and the rest are in a summary.
-function expenseFields({ fields, kind, vehicle, look, changeKind }) {
-  const draw = (names) => {
-    const pair = shortOf(kind).filter((name) => names.includes(name));
-    const under = longOf(kind).filter((name) => names.includes(name));
-    const one = (name) => expenseField(name, fields, kind, vehicle);
-    return [pair.length > 0 && h("div.pair", {}, pair.map(one)), under.map(one)];
-  };
-  const all = [...shortOf(kind), ...longOf(kind)];
-  const full =
-    groupOf(kind) === "fuel" &&
+const fullField = (isFull) =>
+  h(
+    "div.rows.tank",
+    {},
     h(
-      "label.check",
+      "label",
       {},
-      h("input", { type: "checkbox", name: "is_full", checked: Boolean(fields.is_full) }),
-      "He llenado el depósito",
-    );
+      h("span", {}, "He llenado el depósito"),
+      h("input", { type: "checkbox", name: "is_full", checked: Boolean(isFull) }),
+    ),
+  );
+
+// Draws the fields of a kind. After reading photos, only those to look at are open and the rest are in a summary.
+function expenseFields({ look, changeKind, ...given }) {
+  const { fields, kind } = given;
+  const draw = (names) => drawFields(names, given);
+  const all = FIELDS[groupOf(kind)];
+  const full = groupOf(kind) === "fuel" && fullField(fields.is_full);
   if (!look) {
-    return [draw(all), full];
+    const second = secondOf(kind);
+    const title = second.includes("km") ? "Kilómetros, sitio y nota" : "Sitio y nota";
+    return [
+      draw(all.filter((name) => !second.includes(name))),
+      full,
+      h("details.more", {}, h("summary.button.secondary", {}, title), h("div.fields", {}, draw(second))),
+    ];
   }
   const rest = all.filter((name) => !look.includes(name));
   const kinds = Object.entries(catalog.kinds).map(([key, [name]]) => [key, name]);
@@ -270,7 +179,7 @@ function expenseFields({ fields, kind, vehicle, look, changeKind }) {
     draw(all.filter((name) => look.includes(name))),
     full,
     h(
-      "details",
+      "details.rest",
       {},
       h("summary.button.secondary", {}, isOpen ? "Cambiar otros datos" : "Cambiar algo"),
       h("div.fields", {}, !isKindOpen && select, draw(rest)),
@@ -280,10 +189,9 @@ function expenseFields({ fields, kind, vehicle, look, changeKind }) {
 
 // Returns the change of the vehicle when its insurance or its inspection ends later than what was known.
 function dueChange(vehicle, kind, due) {
-  const { code, version, last_km: _last, uses: _uses, ...value } = vehicle;
   const field = DUE_FIELDS[kind];
-  const isLater = due && due > (value[field] ?? "");
-  return isLater ? [{ type: "vehicle", code, seen: version, value: { ...value, [field]: due } }] : [];
+  const isLater = due && due > (vehicle[field] ?? "");
+  return isLater ? [vehicleChange(vehicle, { [field]: due })] : [];
 }
 
 async function keepNew(photos) {
@@ -328,11 +236,11 @@ function expenseForm(given, actions) {
       await actions.save([{ ...record, value }, ...dueChange(vehicle, current, due)]);
       await onSaved(value);
     } catch (error) {
-      form.querySelector("details")?.setAttribute("open", "");
+      form.querySelector(".rest")?.setAttribute("open", "");
       complain(problem, error);
     }
   };
-  const form = h(style, { submit }, inside, attached, problem, button);
+  const form = h(style, { submit }, inside, attached, problem, h("div.foot", {}, button));
   draw(fields, look);
   return form;
 }
@@ -440,8 +348,7 @@ function photoForm(vehicle, actions) {
   return h(
     "form.card",
     { submit },
-    h("h2", {}, "Con fotos"),
-    h("p", {}, hint),
+    h("div.main", {}, icon("camera"), h("span", {}, h("h2.name", {}, "Con una foto"), h("small", {}, hint))),
     fields,
     button,
     problem,
@@ -455,9 +362,11 @@ export function chooseKind({ vehicles, params: [code], actions }) {
     return null;
   }
   const noPhotos = "Todavía no podemos leer fotos. De momento, apunta el gasto a mano.";
-  const tiles = Object.keys(catalog.kinds).map((kind) =>
-    h("a.card", { href: `/apuntar/${code}/${kind}` }, icon(kind), h("b", {}, nameOf(kind))),
-  );
+  const kinds = Object.keys(catalog.kinds);
+  const usual = kinds.find((kind) => groupOf(kind) === "fuel");
+  const others = kinds.filter((kind) => kind !== usual);
+  const tile = (style, kind) =>
+    h(style, { href: `/apuntar/${code}/${kind}` }, icon(kind), h("b.name", {}, nameOf(kind)));
   return {
     title: "¿Qué quieres apuntar?",
     back: "/apuntar",
@@ -467,7 +376,8 @@ export function chooseKind({ vehicles, params: [code], actions }) {
       vehicleLine(vehicle),
       catalog.reads ? photoForm(vehicle, actions) : h("div.card", {}, h("h2", {}, "Con fotos"), h("p", {}, noPhotos)),
       h("h2", {}, "A mano"),
-      h("div.tiles", {}, tiles),
+      tile("a.card.main", usual),
+      h("div.tiles.three", {}, others.map((kind) => tile("a.card", kind))),
     ],
   };
 }

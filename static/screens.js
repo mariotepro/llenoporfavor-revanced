@@ -2,7 +2,7 @@
 
 import { catalog, groupOf, nameOf } from "./catalog.js";
 import { inServer } from "./copy.js";
-import { h, icon } from "./dom.js";
+import { h, icon, spoken } from "./dom.js";
 import {
   addUp,
   chart,
@@ -19,6 +19,7 @@ import {
   total,
   versusLastMonth,
 } from "./figures.js";
+import { changeInspection, changeInsurance, changeNotes, changePart } from "./garage.js";
 import {
   bars,
   big,
@@ -142,7 +143,8 @@ function found(expenses, vehicles, text, isFiltered) {
     return [h("p", {}, isFiltered ? "No hay gastos que coincidan. Prueba con otra palabra u otro vehículo." : NO_EXPENSES)];
   }
   const count = `${expenses.length} ${expenses.length === 1 ? "gasto" : "gastos"}`;
-  return [h("p.ends.quiet", {}, h("span", {}, count), h("b", {}, euros(total(expenses)))), ...byMonth(expenses, vehicles, text)];
+  const sum = h("p.ends.quiet", {}, h("span", {}, count), h("b", {}, euros(total(expenses))));
+  return [isFiltered && sum, ...byMonth(expenses, vehicles, text)].filter(Boolean);
 }
 
 const textOf = (e) => [nameOf(e.kind), e.work, e.place, e.note].join("\n");
@@ -164,10 +166,13 @@ export function expenses({ vehicles, expenses: all, query }) {
     search();
   };
   search();
+  const month = today().slice(0, 7);
+  const recent = all.filter((e) => on.has(e.vehicle) && e.day.startsWith(month));
   return {
     title: "Gastos",
     section: "/gastos",
     body: [
+      h("section", {}, h("p.quiet", {}, "Este mes"), big(euros(total(recent)))),
       searchBox("Buscar gastos", "Pieza, sitio o tipo de gasto", wanted, type),
       vehicleFilter(vehicles, on, (codes) => address("/gastos", codes)),
       results,
@@ -257,7 +262,7 @@ function vehicleCard(v) {
     h(
       "span",
       {},
-      h("b", {}, v.name),
+      h("b.name", {}, v.name),
       v.plate && plate(v.plate),
       v.last_km > 0 && h("small", {}, `${show(v.last_km)} km`),
       due && h(urgent(due.left), {}, `${due.name}: ${when(due.left)}`),
@@ -276,10 +281,36 @@ export function vehicles({ vehicles: mine }) {
   };
 }
 
-function dueCard(name, day, ...details) {
-  const left = day && daysLeft(day);
-  const text = day ? h("p", {}, showDay(day), h("br"), h(urgent(left), {}, when(left))) : h("small", {}, "Sin fecha");
-  return card(h("h2", {}, name), text, details.filter(Boolean).map((detail) => h("small", {}, detail)));
+const touch = (kind, click, ...children) => h(`button.${kind}`, { type: "button", click }, children);
+const pencil = () => [icon("pencil"), spoken("Cambiar")];
+
+function countdown(left) {
+  if (left <= 0) {
+    return h("b.urgent", {}, when(left));
+  }
+  const number = big(show(left));
+  number.classList.toggle("urgent", left < SOON_DAYS);
+  return [number, h("b", {}, left === 1 ? "día" : "días")];
+}
+
+// Says how many days are left, and it is touched to change it.
+function dueCard(name, day, click, ...details) {
+  const known = day && [countdown(daysLeft(day)), h("small", {}, showDay(day))];
+  return touch(
+    "card.due",
+    click,
+    h("span.cap", {}, h("span", {}, name), pencil()),
+    known || h("b.empty", {}, "Añadir fecha"),
+    details.filter(Boolean).map((detail) => h("small", {}, detail)),
+  );
+}
+
+function technicalSheet(v, actions) {
+  const facts = v.parts.map(([part, detail], position) =>
+    h("li", {}, touch("fact", () => changePart(v, actions, position), h("small", {}, part), h("b", {}, detail), pencil())),
+  );
+  const more = h("li", {}, touch("fact", () => changePart(v, actions), h("b", {}, "Añadir dato"), icon("add")));
+  return h("ul.list", {}, facts, v.parts.length < catalog.limits.parts && more);
 }
 
 function searchableHistory(history, vehicles) {
@@ -296,48 +327,53 @@ function searchableHistory(history, vehicles) {
 
 const quiet = (text) => h("p.quiet", {}, text);
 
-export function vehicle({ vehicles: mine, expenses: all, params: [code] }) {
+export function vehicle({ vehicles: mine, expenses: all, params: [code], actions }) {
   const v = mine.find((one) => one.code === code);
   if (!v) {
     return null;
   }
   const own = all.filter((e) => e.vehicle === code);
   const history = upkeep(own);
-  const parts = v.parts.map(([part, detail]) => h("div", {}, h("dt", {}, part), h("dd", {}, detail)));
   return {
     title: v.name,
     back: "/vehiculos",
+    edit: `/vehiculos/${code}/cambiar`,
     body: [
       h(
-        "div.vehicle",
+        "div.vehicle.main",
         {},
         icon(v.icon, v.color),
         h(
           "span",
           {},
-          v.last_km > 0 && big(show(v.last_km)),
-          h("small", {}, [v.last_km > 0 && "km", v.fuel].filter(Boolean).join(" · ")),
+          v.last_km > 0 && h("span.line", {}, big(show(v.last_km)), h("b", {}, "km")),
           v.plate && plate(v.plate),
+          h("small", {}, v.fuel),
         ),
       ),
       h(
         "div.pair",
         {},
-        dueCard("Seguro", v.insurance_due, v.insurer, v.policy && `Póliza ${v.policy}`),
-        dueCard("ITV", v.inspection_due),
+        dueCard("Seguro", v.insurance_due, () => changeInsurance(v, actions), v.insurer, v.policy && `Póliza ${v.policy}`),
+        dueCard("ITV", v.inspection_due, () => changeInspection(v, actions)),
       ),
       h("a.button", { href: `/apuntar/${code}` }, "Apuntar gasto"),
+      h("h2", {}, "Ficha"),
+      technicalSheet(v, actions),
+      h("h2", {}, "Notas"),
+      touch(
+        "card.noted",
+        () => changeNotes(v, actions),
+        h(v.notes ? "span.note" : "span.note.empty", {}, v.notes || "Escribe lo que quieras recordar"),
+        pencil(),
+      ),
       h("h2", {}, "Historial"),
       history.length
         ? searchableHistory(history, mine)
         : quiet("Aquí verás los mantenimientos que apuntes, con sus kilómetros."),
-      h("h2", {}, "Ficha"),
-      parts.length ? h("dl.card", {}, parts) : quiet("Guarda aquí el aceite, las bombillas o la referencia de un repuesto."),
-      v.notes && [h("h2", {}, "Notas"), h("p.card.note", {}, v.notes)],
       h("p.ends", {}, h("span", {}, "Total gastado"), h("b", {}, euros(total(own)))),
       v.bought_on && quiet(`Desde que lo compraste: ${showDay(v.bought_on)}.`),
       link(address("/gastos", mine.length > 1 ? [code] : []), "Ver todos sus gastos"),
-      link(`/vehiculos/${code}/cambiar`, "Cambiar datos"),
     ],
   };
 }

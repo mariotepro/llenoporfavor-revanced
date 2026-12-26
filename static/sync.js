@@ -22,7 +22,8 @@ const MAX_ROUNDS = 50;
 const SIGN_IN = "/entrar";
 const CHANGE_PASSWORD = "/contrasena";
 
-export const connection = { isReachable: navigator.onLine };
+// "hasPhotos" is that there is coverage, but some photo has not been sent.
+export const connection = { isReachable: navigator.onLine, hasPhotos: false };
 
 async function call(path, options = {}, timeout = TIMEOUT_MS) {
   const answer = await fetch(path, { ...options, signal: AbortSignal.timeout(timeout) });
@@ -138,7 +139,8 @@ async function run() {
       const done = await exchange();
       hasNews ||= done.hasNews;
       // The coverage may have been lost just after the last answer.
-      connection.isReachable = done.areSent && navigator.onLine;
+      connection.isReachable = navigator.onLine;
+      connection.hasPhotos = !done.areSent;
     } catch (error) {
       console.warn("The server does not answer", error);
       connection.isReachable = false;

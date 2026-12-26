@@ -136,6 +136,9 @@ def test_show(figures):
     assert figures("showDay", "2027-01-02", NOW) == "2 ene"
     assert figures("showDay", "2026-09-30", NOW) == "30 sept 2026"
     assert figures("showMonth", "2026-12") == "Diciembre 2026"
+    assert figures("showLongDay", "2027-01-02", NOW) == "Sábado, 2 de enero"
+    assert figures("showLongDay", "2026-09-30", NOW) == "Miércoles, 30 de septiembre de 2026"
+    assert figures("dayBefore", "2027-01-01") == "2026-12-31"
 
 
 def test_days_left(figures):
@@ -210,36 +213,38 @@ TYPED = {"name": " Passat ", "icon": "berlina", "color": "rojo", "fuel": "Diése
 
 
 def test_a_vehicle_of_the_form(forms):
-    fields = {**TYPED, "km": "212.000", "bought_on": "2024-03-01", "insurance_due": "2027-05-01", "notes": "Uno\r\ndos"}
-    assert forms("vehicleOf", fields, ["Aceite", "", "Bujía"], ["5W-30", "", ""]) == {
-        **CAR,
-        "plate": "0000 BBB",
-        "km": 212000,
-        "bought_on": "2024-03-01",
-        "insurance_due": "2027-05-01",
-        "notes": "Uno\ndos",
-        "parts": [["Aceite", "5W-30"], ["Bujía", ""]],
-    }
+    own = {name: CAR[name] for name in ("name", "icon", "color", "plate", "fuel", "km", "bought_on")}
+    fields = {**TYPED, "km": "212.000", "bought_on": "2024-03-01"}
+    expected = {**own, "plate": "0000 BBB", "km": 212000, "bought_on": "2024-03-01"}
+    assert forms("vehicleOf", fields) == expected
+
+
+def test_what_is_changed_little_by_little(forms):
+    insurance = {"insurance_due": "2027-05-01", "insurer": " Ejemplo ", "policy": ""}
+    assert forms("insuranceOf", insurance) == {**insurance, "insurer": "Ejemplo"}
+    assert forms("inspectionOf", {"inspection_due": ""}) == {"inspection_due": None}
+    assert forms("notesOf", {"notes": "Uno\r\ndos"}) == {"notes": "Uno\ndos"}
+    assert forms("partOf", {"part": "Aceite", "detail": "5W-30"}) == ["Aceite", "5W-30"]
 
 
 @pytest.mark.parametrize(
-    ("wrong", "names", "problem"),
+    ("reader", "wrong", "problem"),
     [
-        ({"name": " "}, [], "Nombre: escribe cómo llamas"),
-        ({"name": "x" * 31}, [], "Nombre: escribe 30 caracteres"),
-        ({"km": "muchos"}, [], "Kilómetros: escribe un número sin decimales ni letras, 9.999.999 como mucho."),
-        ({"km": "10000000"}, [], "Kilómetros: escribe un número"),
-        ({"bought_on": "ayer"}, [], "Lo compraste el: elige una fecha"),
-        ({"insurance_due": "mañana"}, [], "Seguro: elige una fecha"),
-        ({"inspection_due": "2100-01-01"}, [], "ITV: elige una fecha"),
-        ({"inspection_due": "1949-12-31"}, [], "ITV: elige una fecha"),
-        ({"inspection_due": "2027-13-01"}, [], "ITV: elige una fecha"),
-        ({"notes": "x" * 2001}, [], "Notas: escribe 2000 caracteres"),
-        ({}, [""], "Ficha: pon nombre"),
+        ("vehicleOf", {"name": " "}, "Nombre: escribe cómo llamas"),
+        ("vehicleOf", {"name": "x" * 31}, "Nombre: escribe 30 caracteres"),
+        ("vehicleOf", {"km": "muchos"}, "Kilómetros: escribe un número sin decimales ni letras, 9.999.999 como mucho."),
+        ("vehicleOf", {"km": "10000000"}, "Kilómetros: escribe un número"),
+        ("vehicleOf", {"bought_on": "ayer"}, "Lo compraste el: elige una fecha"),
+        ("insuranceOf", {"insurance_due": "mañana"}, "Seguro: elige una fecha"),
+        ("inspectionOf", {"inspection_due": "2100-01-01"}, "ITV: elige una fecha"),
+        ("inspectionOf", {"inspection_due": "1949-12-31"}, "ITV: elige una fecha"),
+        ("inspectionOf", {"inspection_due": "2027-13-01"}, "ITV: elige una fecha"),
+        ("notesOf", {"notes": "x" * 2001}, "Notas: escribe 2000 caracteres"),
+        ("partOf", {"part": " ", "detail": "5W-30"}, "Qué es: escribe el nombre"),
     ],
 )
-def test_a_vehicle_with_a_mistake(forms, wrong, names, problem):
-    assert forms("vehicleOf", {**TYPED, **wrong}, names, ["5W-30"] * len(names)).startswith(problem)
+def test_a_vehicle_with_a_mistake(forms, reader, wrong, problem):
+    assert forms(reader, {**TYPED, **wrong}).startswith(problem)
 
 
 FUEL = {"day": NOW, "amount": "74,74", "units": "52,30", "price": "1,429", "km": "213.716", "is_full": "on"}
@@ -253,6 +258,7 @@ def test_an_expense_of_the_form(forms):
     other = forms("expenseOf", {**FUEL, "work": "Aceite"}, "peaje", NOW)
     assert (other["hundredths"], other["price"], other["is_full"], other["work"]) == (None, None, False, "")
     assert forms("expenseOf", {"day": NOW, "work": "Cambio de ruedas"}, "neumaticos", NOW)["cents"] == 0
+    assert forms("expenseOf", {**FUEL, "work": "Informe"}, "otro", NOW)["work"] == "Informe"
 
 
 @pytest.mark.parametrize(
@@ -260,6 +266,7 @@ def test_an_expense_of_the_form(forms):
     [
         ("peaje", {"amount": ""}, "Importe: escribe cuánto has pagado."),
         ("peaje", {"amount": "0"}, "Importe: escribe cuánto has pagado."),
+        ("otro", {"work": " "}, "Qué es: escribe qué has pagado"),
         ("peaje", {"amount": "diez"}, "Importe: escribe un número con 2 decimales como mucho y sin letras"),
         ("peaje", {"amount": "1000000,01"}, "Importe: escribe un número"),
         ("peaje", {"day": ""}, "Fecha: elige hoy o un día anterior."),
@@ -333,6 +340,7 @@ def test_something_useful_after_saving(forms, kind, first, second, useful):
         ({"day": ""}, "repostaje", {"day", "amount", "due"}),
         ({}, "seguro", {"due"}),
         ({}, "mantenimiento", {"work"}),
+        ({}, "otro", {"work", "day", "amount", "due"}),
         ({"units": "", "price": "", "km": ""}, "peaje", set()),
     ],
 )

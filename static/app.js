@@ -2,7 +2,8 @@
 
 import { change, keepMine, keepOther, view } from "./copy.js";
 import { h, icon, spoken } from "./dom.js";
-import { chooseKind, editExpense, editVehicle, newExpense, review } from "./editors.js";
+import { chooseKind, editExpense, newExpense, review } from "./editors.js";
+import { editVehicle } from "./garage.js";
 import { about, chooseVehicle, conflicts, expenses, home, statistics, vehicle, vehicles } from "./screens.js";
 import { currentUser, forgetAll, forgetPhotos, myPhotos, readCopy, updateCopy } from "./store.js";
 import { closeSession, connection, openWithForm, synchronize } from "./sync.js";
@@ -33,7 +34,7 @@ const NOTICE_MS = 6500;
 const RETRY_MS = 30_000;
 const MIN_SWIPE = 70;
 // These need the finger for something else.
-const NOT_SWIPED = "input, select, textarea";
+const NOT_SWIPED = "input, select, textarea, dialog";
 const NEEDS_COVERAGE = "Para esto hace falta cobertura. Prueba otra vez cuando la tengas.";
 const root = document.getElementById("app");
 
@@ -74,15 +75,24 @@ async function refresh() {
   draw();
 }
 
+function confirm(notice) {
+  notify(connection.isReachable ? notice : `${notice} Se enviará cuando haya cobertura.`);
+}
+
 async function go(path, notice) {
   photos = await myPhotos();
   open(path);
   if (notice) {
-    notify(connection.isReachable ? notice : `${notice} Se enviará cuando haya cobertura.`);
+    confirm(notice);
   }
 }
 
-const actions = { save, settle, discardPhotos, refresh, go };
+async function stay(notice) {
+  await refresh();
+  confirm(notice);
+}
+
+const actions = { save, settle, discardPhotos, refresh, go, stay };
 
 /* Account */
 
@@ -138,8 +148,12 @@ function accountMenu({ name, is_admin: isAdmin }) {
 /* Drawing */
 
 function unsentIcon() {
-  if (connection.isReachable) {
+  if (connection.isReachable && !connection.hasPhotos) {
     return null;
+  }
+  if (connection.isReachable) {
+    const tap = () => notify("Faltan fotos por enviar. Lo volvemos a intentar solos: no salgas de tu cuenta todavía.");
+    return h("button.tool.unsent", { type: "button", click: tap }, icon("unsent"), spoken("Fotos por enviar"));
   }
   const count = copy.changes.length;
   const some = count === 1 ? "Hay 1 cambio esperando." : `Hay ${count} cambios esperando.`;
@@ -176,12 +190,13 @@ function sectionPage({ title, section, body }) {
   ];
 }
 
-function sheetPage({ title, back, close, body }) {
+function sheetPage({ title, back, edit, close, body }) {
   return [
     h(
       "header",
       {},
       h("a.tool", { href: back }, icon("back"), spoken("Volver")),
+      edit && h("a.tool", { href: edit }, icon("pencil"), spoken("Cambiar los datos del vehículo")),
       h("h1", {}, title),
       unsentIcon(),
       close && h("a.tool", { href: close }, icon("close"), spoken("Cerrar")),
@@ -223,7 +238,8 @@ function draw() {
 function show() {
   document.querySelector(".notice")?.remove();
   if (document.startViewTransition) {
-    document.startViewTransition(draw);
+    // Another one that starts before this one ends takes its place, and the screen is drawn anyway.
+    document.startViewTransition(draw).ready.catch((error) => console.debug("Without animation", error));
   } else {
     draw();
   }
@@ -245,16 +261,20 @@ function open(path, isReplacing = false) {
 
 /* Keeping it up to date */
 
-const isWriting = () => isForm || Boolean(document.activeElement?.matches("input, textarea, select"));
+const isWriting = () =>
+  isForm || Boolean(document.querySelector("dialog") ?? document.activeElement?.matches("input, textarea, select"));
+
+const isLike = (before) =>
+  before.isReachable === connection.isReachable && before.hasPhotos === connection.hasPhotos;
 
 async function exchange() {
-  const wasReachable = connection.isReachable;
+  const before = { ...connection };
   const hasNews = await synchronize();
   if (hasNews) {
     copy = await readCopy();
   }
   // Nothing moves under the fingers of whoever is writing.
-  if (copy && (hasNews || wasReachable !== connection.isReachable) && !isWriting()) {
+  if (copy && (hasNews || !isLike(before)) && !isWriting()) {
     draw();
   }
 }
@@ -284,8 +304,9 @@ document.addEventListener("click", (event) => {
   open(link.getAttribute("href"), "replace" in link.dataset);
 });
 
-document.addEventListener("input", () => {
-  hasChanges = true;
+document.addEventListener("input", ({ target }) => {
+  // What is written in a small window goes away when it is closed.
+  hasChanges ||= !target.closest("dialog");
 });
 
 let start = null;
@@ -353,7 +374,7 @@ async function begin() {
   addEventListener("online", exchange);
   addEventListener("offline", lose);
   document.addEventListener("visibilitychange", comeBack);
-  setInterval(() => !connection.isReachable && comeBack(), RETRY_MS);
+  setInterval(() => (!connection.isReachable || connection.hasPhotos) && comeBack(), RETRY_MS);
 }
 
 try {

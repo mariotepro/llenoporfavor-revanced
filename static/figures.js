@@ -14,6 +14,7 @@ const MONTHS = [
   "noviembre",
   "diciembre",
 ];
+const WEEKDAYS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
 const SHORT_MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic"];
 const GROUPED = /^\d{1,3}(\.\d{3})+$/;
 const NUMBER = /^(\d{1,9})(?:[.,](\d{1,3}))?$/;
@@ -63,6 +64,16 @@ export function showDay(day, now = today()) {
   const [year, month, number] = day.split("-").map(Number);
   const text = `${number} ${SHORT_MONTHS[month - 1]}`;
   return year === Number(now.slice(0, 4)) ? text : `${text} ${year}`;
+}
+
+export function showLongDay(day, now = today()) {
+  const [year, month, number] = day.split("-").map(Number);
+  const text = `${WEEKDAYS[new Date(day).getUTCDay()]}, ${number} de ${MONTHS[month - 1]}`;
+  return year === Number(now.slice(0, 4)) ? text : `${text} de ${year}`;
+}
+
+export function dayBefore(day) {
+  return new Date(Date.parse(day) - DAY_MS).toISOString().slice(0, 10);
 }
 
 export function showMonth(month) {
