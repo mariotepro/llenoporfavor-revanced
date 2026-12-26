@@ -66,6 +66,7 @@ export function vehicleOf(fields, names, details) {
     plate: text(fields, "plate", "Matrícula", limits.plate).toUpperCase(),
     fuel: fields.fuel,
     km: number(fields, "km", "Kilómetros", "km"),
+    bought_on: day(fields, "bought_on", "Lo compraste el"),
     inspection_due: day(fields, "inspection_due", "ITV"),
     insurance_due: day(fields, "insurance_due", "Seguro"),
     insurer: text(fields, "insurer", "Aseguradora"),

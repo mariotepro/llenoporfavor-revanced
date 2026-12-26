@@ -396,6 +396,33 @@ def test_a_tire_is_found_as_a_change_of_wheels(traveler, photo, claude):
     expect(traveler.get_by_role("link", name="Cambio de ruedas")).to_contain_text("Neumático 120/70")
 
 
+def test_what_was_paid_before_buying_does_not_add_up(traveler):
+    set_offline(traveler, True)
+    traveler.goto("/vehiculos")
+    traveler.locator("a.vehicle").first.click()
+    traveler.get_by_role("link", name="Cambiar datos").click()
+    traveler.get_by_label("Lo compraste el").fill("2024-03-01")
+    traveler.get_by_role("button", name="Guardar vehículo").click()
+    expect(traveler.get_by_text("Desde que lo compraste: 1 mar 2024.")).to_be_visible()
+    traveler.get_by_role("link", name="Apuntar gasto").click()
+    traveler.get_by_role("link", name="Mantenimiento").click()
+    traveler.get_by_label("Fecha").fill("2020-05-04")
+    traveler.get_by_label("Importe").fill("600")
+    traveler.get_by_label("Qué se ha hecho").fill("Distribución")
+    traveler.get_by_role("button", name="Guardar gasto").click()
+    expect(traveler.get_by_role("status")).to_contain_text("No suma, porque es de antes de tu compra.")
+    set_offline(traveler, False)
+    all_sent(traveler)
+    traveler.goto("/gastos")
+    traveler.get_by_label("Buscar gastos").fill("distribución")
+    expect(traveler.get_by_role("link", name="Distribución")).to_contain_text("Antes de tu compra: no suma")
+    expect(traveler.locator(".results .ends").first).to_have_text(re.compile(r"1 gasto\s*0,00\s€"))
+    traveler.goto("/estadisticas?ver=mantenimiento")
+    expect(traveler.locator(".big")).to_have_text(re.compile(r"0,00\s€"))
+    expect(traveler.get_by_role("heading", name="Por tipo")).to_have_count(0)
+    expect(traveler.get_by_role("link", name="Distribución")).to_be_visible()
+
+
 def test_a_deduced_summary_is_checked_before_saving(phone, photo, claude):
     claude.said.update(INVOICE, doubtful=["note"])
     open_photos(phone)

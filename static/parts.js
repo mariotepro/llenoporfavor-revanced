@@ -18,7 +18,7 @@ export function big(text) {
   return h(["strong", "big", ...size].join("."), {}, text);
 }
 
-function entry({ href, art, title, under, detail, value, below, isUrgent }) {
+function entry({ href, art, title, under, detail, notice, value, below, isUrgent }) {
   return h(
     "li",
     {},
@@ -26,7 +26,7 @@ function entry({ href, art, title, under, detail, value, below, isUrgent }) {
       "a.entry",
       { href },
       icon(art.icon, art.color),
-      h("span.what", {}, h("span", {}, title), h("small", {}, under), detail && h("small.detail", {}, detail)),
+      h("span.what", {}, h("span", {}, title), h("small", {}, under), detail && h("small.detail", {}, detail), notice && h("small", {}, notice)),
       h(isUrgent ? "span.value.urgent" : "span.value", {}, h("b", {}, value), below && h("small", {}, below)),
     ),
   );
@@ -44,6 +44,7 @@ export function expenseList(expenses, vehicles, wanted = "") {
       title: titleOf(e),
       under: `${showDay(e.day)} · ${owners.get(e.vehicle).name}`,
       detail: excerpt(e.note, wanted),
+      notice: e.is_before && "Antes de tu compra: no suma",
       value: e.cents ? euros(e.cents) : "Sin coste",
       below: e.km && `${show(e.km)} km`,
     }),

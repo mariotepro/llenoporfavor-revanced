@@ -204,6 +204,7 @@ def test_the_data_of_version_0_2_are_kept(tmp_path):
     data = Garage(store).everything(1)
     assert [v["name"] for v in data["vehicles"]] == ["Passat", "Moto"]
     assert data["vehicles"][0]["parts"] == [["Aceite", "5W-30"]]
+    assert data["vehicles"][0]["bought_on"] is None
     car, moto = (v["code"] for v in data["vehicles"])
     assert len({car, moto, ""}) == 3
     assert [(e["vehicle"], e["kind"], e["cents"]) for e in data["expenses"]] == [
@@ -215,6 +216,22 @@ def test_the_data_of_version_0_2_are_kept(tmp_path):
     assert garage.everything(1) == data
     assert garage.apply(1, changed("vehicle", car, {**CAR, "name": "Golf"}, "new", ["1"]))
     assert garage.apply(1, changed("expense", "b", {**TOLL, "vehicle": car, "day": ago(0)}, "new", ["1"]))
+
+
+def test_an_old_phone_does_not_delete_the_day_of_purchase(signed_in, car):
+    def bought():
+        return signed_in.change()["data"]["vehicles"][0]["bought_on"]
+
+    old = {field: value for field, value in CAR.items() if field != "bought_on"}
+    known = signed_in.change()["data"]["vehicles"][0]["version"]
+    assert (
+        signed_in.change(changed("vehicle", car, {**CAR, "bought_on": "2024-03-01"}, "2", [known]))["results"] == SAVED
+    )
+    assert signed_in.change(changed("vehicle", car, old, "3", ["2"]))["results"] == SAVED
+    assert bought() == "2024-03-01"
+    assert signed_in.change(changed("vehicle", car, CAR, "4", ["3"]))["results"] == SAVED
+    assert bought() is None
+    assert signed_in.change(changed("vehicle", "older", old))["results"] == SAVED
 
 
 WITH_PHOTO = {**TOLL, "photos": ["one"]}

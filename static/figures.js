@@ -71,14 +71,17 @@ export function showMonth(month) {
   return `${name[0].toUpperCase()}${name.slice(1)} ${year}`;
 }
 
+// Leaves out what another owner paid.
+export const paid = (expenses) => expenses.filter((expense) => !expense.is_before);
+
 export function total(expenses) {
-  return expenses.reduce((sum, expense) => sum + expense.cents, 0);
+  return paid(expenses).reduce((sum, expense) => sum + expense.cents, 0);
 }
 
 // Returns the cents for each value of a field, the highest first.
 export function addUp(expenses, field) {
   const sums = new Map();
-  for (const expense of expenses) {
+  for (const expense of paid(expenses)) {
     sums.set(expense[field], (sums.get(expense[field]) ?? 0) + expense.cents);
   }
   return [...sums].sort((a, b) => b[1] - a[1]);
@@ -92,7 +95,7 @@ export function previousMonth(month, back = 1) {
 
 // Returns the last months as columns of dots, and how many euros a dot is.
 export function chart(expenses, now = today()) {
-  const sums = new Map(addUp(expenses.map((e) => ({ cents: e.cents, month: e.day.slice(0, 7) })), "month"));
+  const sums = new Map(addUp(paid(expenses).map((e) => ({ cents: e.cents, month: e.day.slice(0, 7) })), "month"));
   const months = Array.from({ length: CHART_MONTHS }, (_, i) => previousMonth(now.slice(0, 7), CHART_MONTHS - 1 - i));
   const spent = months.map((month) => sums.get(month) ?? 0);
   const dot = Math.max(1, Math.ceil(Math.max(...spent) / (CHART_DOTS * CHART_STEP))) * CHART_STEP;
@@ -108,7 +111,7 @@ export function chart(expenses, now = today()) {
 export function versusLastMonth(expenses, now = today()) {
   const thisMonth = now.slice(0, 7);
   const lastMonth = previousMonth(thisMonth);
-  const before = expenses.filter((e) => e.day.startsWith(lastMonth) && e.day.slice(8) <= now.slice(8));
+  const before = paid(expenses).filter((e) => e.day.startsWith(lastMonth) && e.day.slice(8) <= now.slice(8));
   if (!before.length) {
     return null;
   }
