@@ -622,6 +622,20 @@ progress::-moz-progress-bar {
   display: none;
 }
 
+.full {
+  display: none;
+}
+
+.seen .full {
+  display: block;
+}
+
+/* A saved expense is only seen until the person wants to change something. */
+.seen:not(:has(details[open], h2)) :is(.check, fieldset, form > button),
+.photos:has(~ .seen :is(details[open], h2)) {
+  display: none;
+}
+
 .waiting {
   display: flex;
   flex-wrap: wrap;

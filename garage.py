@@ -124,7 +124,7 @@ USED_PHOTOS = """
 SELECT value FROM expenses JOIN vehicles ON vehicles.id = vehicle_id, json_each(expenses.photos) WHERE user_id = :user_id
 """
 MARK_PHOTOS = f"UPDATE photos SET was_used = 1 WHERE user_id = :user_id AND code IN ({USED_PHOTOS})"
-# A photo arrives before its expense, so the new ones wait for a while.
+# A photo may arrive before its expense, so the new ones wait for a while.
 FORGET_PHOTOS = f"""
 DELETE FROM photos WHERE user_id = :user_id AND (was_used OR added_at <= :long_ago) AND code NOT IN ({USED_PHOTOS})
 """
@@ -189,9 +189,10 @@ class Garage:
         """Save a change of a user, or return False if it would overwrite or lose something it does not know."""
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            is_saved = save(db, user_id, change)
             owner = {"user_id": user_id, "long_ago": self.now() - PHOTO_WAITS}
+            # Before the change, which may take a photo out of its expense.
             db.execute(MARK_PHOTOS, owner)
+            is_saved = save(db, user_id, change)
             db.execute(FORGET_PHOTOS, owner)
         return is_saved
 
