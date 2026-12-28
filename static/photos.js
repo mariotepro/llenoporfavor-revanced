@@ -3,6 +3,7 @@
 import { catalog } from "./catalog.js";
 import { newCode } from "./copy.js";
 import { h, icon } from "./dom.js";
+import { notify } from "./notice.js";
 
 const SIDE = 1800;
 const QUALITIES = [0.8, 0.6, 0.4, 0.2];
@@ -55,7 +56,6 @@ export function picker({ saved = [], onChange = () => {} }) {
   const photos = [...saved];
   let adding = Promise.resolve();
   const chosen = h("div.photos");
-  const problem = h("p.problem", { role: "alert", hidden: true });
   const remove = (photo) => {
     photos.splice(photos.indexOf(photo), 1);
     refresh();
@@ -77,7 +77,6 @@ export function picker({ saved = [], onChange = () => {} }) {
     sources.hidden = photos.length >= catalog.photos;
   };
   const add = async (files) => {
-    problem.hidden = true;
     try {
       const smaller = await Promise.all(files.slice(0, catalog.photos).map(shrink));
       const added = smaller.map((blob) => ({ code: newCode(), blob, isNew: true }));
@@ -86,8 +85,7 @@ export function picker({ saved = [], onChange = () => {} }) {
       onChange(photos);
     } catch (error) {
       console.warn("Photo not opened", error);
-      problem.textContent = "No podemos abrir esa foto. Prueba con otra.";
-      problem.hidden = false;
+      notify("No podemos abrir esa foto. Prueba con otra.", { isProblem: true });
     }
   };
   const choose = ({ target }) => {
@@ -105,5 +103,5 @@ export function picker({ saved = [], onChange = () => {} }) {
     source("gallery", "Abrir galería", { multiple: true }),
   );
   refresh();
-  return { photos, ready: () => adding, fields: [chosen, sources, problem] };
+  return { photos, ready: () => adding, fields: [chosen, sources] };
 }

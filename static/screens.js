@@ -2,15 +2,15 @@
 
 import { catalog, groupOf, nameOf } from "./catalog.js";
 import { inServer } from "./copy.js";
-import { h, icon, spoken } from "./dom.js";
+import { arrow, h, icon, spoken } from "./dom.js";
 import {
   addUp,
   chart,
   consumption,
   daysLeft,
   euros,
+  literPrices,
   matches,
-  paid,
   per100Km,
   show,
   showDay,
@@ -18,11 +18,13 @@ import {
   today,
   total,
   versusLastMonth,
+  YEAR_DAYS,
 } from "./figures.js";
 import { changeInspection, changeInsurance, changeNotes, changePart } from "./garage.js";
 import {
   bars,
   big,
+  chartCard,
   dotChart,
   dueList,
   duesOf,
@@ -31,20 +33,20 @@ import {
   plate,
   searchBox,
   SOON_DAYS,
+  soonTag,
   titleOf,
   vehicleFilter,
   when,
 } from "./parts.js";
 
-const SHOWN_AT_START = 4;
+const SHOWN_AT_START = 3;
 const SHOWN_DUES = 3;
-const YEAR_DAYS = 365;
 const TOPICS = { combustible: "Combustible", mantenimiento: "Mantenimiento", seguro: "Seguro" };
-const NO_EXPENSES = "Todavía no hay ninguno. Pulsa el + para apuntar el primero.";
+const NO_EXPENSES = "Todavía no hay ninguno. Pulsa «Apuntar» para añadir el primero.";
 
 const card = (...children) => h("div.card", {}, children);
 const upkeep = (expenses) => expenses.filter((e) => groupOf(e.kind) === "upkeep");
-const urgent = (left) => (left < SOON_DAYS ? "small.urgent" : "small");
+const quiet = (text) => h("p.quiet", {}, text);
 
 /* Start */
 
@@ -56,26 +58,36 @@ function draftName({ answer, photos: { length } }) {
   return length === 1 ? "Gasto con 1 foto" : `Gasto con ${length} fotos`;
 }
 
-function draftList(drafts, { discard }) {
-  const started = drafts.filter(({ photos, answer }) => photos.length > 0 || answer);
-  const rows = started.map((draft) => {
-    const day = new Date(draft.at).toLocaleDateString("es", { day: "numeric", month: "short" });
-    const click = ({ target }) => {
-      if (target.matches(".danger")) {
-        discard(draft.id);
-      }
-      target.className = "danger";
-      target.textContent = "Sí, descartar";
-    };
-    return h(
-      "li.waiting",
+function draftCard(draft, { discard }) {
+  const day = new Date(draft.at).toLocaleDateString("es", { day: "numeric", month: "short" });
+  return h(
+    "li.card.todo",
+    {},
+    h("span", {}, h("b", {}, draftName(draft)), h("small", {}, `${day} · ${draft.name} · Sin guardar`)),
+    h(
+      "div.pair",
       {},
-      h("span.what", {}, h("span", {}, draftName(draft)), h("small", {}, `${day} · ${draft.name}`)),
       h("a.button", { href: `/revisar/${draft.id}` }, "Revisar gasto"),
-      h("button.secondary", { type: "button", click }, "Descartar"),
-    );
-  });
-  return rows.length > 0 && h("section", {}, h("h2", {}, "Por revisar"), h("ul.list", {}, rows));
+      h("button.secondary", { type: "button", click: () => discard(draft) }, "Descartar"),
+    ),
+  );
+}
+
+function dueCard({ vehicle: v, name, day, left }) {
+  return h(
+    "li.card.todo",
+    {},
+    soonTag(left),
+    h("span", {}, h("b", {}, `${name} de ${v.name}: ${when(left)}`), h("small", {}, showDay(day))),
+    h("a.button.secondary", { href: `/vehiculos/${v.code}` }, `Ver ${v.name}`),
+  );
+}
+
+// What waits for the person: what ends soon and the expenses half done.
+function pending(dues, drafts, actions) {
+  const started = drafts.filter(({ photos, answer }) => photos.length > 0 || answer);
+  const cards = [...dues.map(dueCard), ...started.map((draft) => draftCard(draft, actions))];
+  return cards.length > 0 && h("section", {}, h("h2", {}, "Pendiente"), h("ul.todos", {}, cards));
 }
 
 function conflictCard(count) {
@@ -102,7 +114,9 @@ function spending(expenses) {
 }
 
 export function home({ vehicles, expenses, drafts, copy, actions }) {
-  const dues = duesOf(vehicles).slice(0, SHOWN_DUES);
+  const dues = duesOf(vehicles);
+  const soon = dues.filter(({ left }) => left < SOON_DAYS);
+  const later = dues.slice(soon.length, soon.length + SHOWN_DUES);
   const first = card(
     h("h2", {}, `Hola, ${copy.user.name}`),
     h("p", {}, "Añade tu primer vehículo para empezar a apuntar gastos."),
@@ -110,16 +124,22 @@ export function home({ vehicles, expenses, drafts, copy, actions }) {
   );
   const summary = [
     spending(expenses),
-    dues.length > 0 && [h("h2", {}, "Lo próximo"), dueList(dues)],
-    h("h2", {}, "Últimos gastos"),
-    expenses.length ? expenseList(expenses.slice(0, SHOWN_AT_START), vehicles) : h("p", {}, NO_EXPENSES),
+    pending(soon, drafts, actions),
+    h(
+      "section",
+      {},
+      h("h2", {}, "Últimos gastos"),
+      expenses.length
+        ? [expenseList(expenses.slice(0, SHOWN_AT_START), vehicles), link("/gastos", "Ver todos los gastos")]
+        : h("p", {}, NO_EXPENSES),
+    ),
+    later.length > 0 && h("section", {}, h("h2", {}, "Más adelante"), dueList(later)),
   ];
   return {
     title: "Lleno, por favor",
     section: "/",
     body: [
       conflictCard(copy.changes.filter((change) => change.problem).length),
-      draftList(drafts, actions),
       vehicles.length ? summary : first,
     ],
   };
@@ -149,7 +169,7 @@ function byMonth(expenses, vehicles, text) {
 
 function found(expenses, vehicles, text, isFiltered) {
   if (!expenses.length) {
-    return [h("p", {}, isFiltered ? "No hay gastos que coincidan. Prueba con otra palabra u otro vehículo." : NO_EXPENSES)];
+    return [h("p", {}, isFiltered ? "No hay gastos que coincidan. Prueba con otra palabra o enciende más vehículos." : NO_EXPENSES)];
   }
   const count = `${expenses.length} ${expenses.length === 1 ? "gasto" : "gastos"}`;
   const sum = h("p.ends.quiet", {}, h("span", {}, count), h("b", {}, euros(total(expenses))));
@@ -191,38 +211,73 @@ export function expenses({ vehicles, expenses: all, query }) {
 
 /* Statistics */
 
+function usedCard(fills, vehicles) {
+  const measured = vehicles
+    .map((v) => ({ name: v.name, trips: consumption(fills.filter((e) => e.vehicle === v.code)) }))
+    .filter(({ trips }) => trips.length > 0);
+  if (!measured.length) {
+    return quiet("Para saber cuánto gastas, apunta dos depósitos llenos con sus kilómetros.");
+  }
+  const trips = measured.flatMap((one) => one.trips);
+  const km = trips.reduce((sum, trip) => sum + trip[1], 0);
+  return card(
+    h("h2", {}, measured.length === 1 ? `${measured[0].name} gasta` : "De media, gastas"),
+    big(per100Km(trips)),
+    h("p", {}, `litros cada 100\u00a0km, en ${show(km)}\u00a0km`),
+  );
+}
+
+function literTitle(change) {
+  const cents = Math.round(Math.abs(change) / 10);
+  if (!cents) {
+    return "El litro cuesta casi lo mismo";
+  }
+  return `El litro ha ${change > 0 ? "subido" : "bajado"} ${cents} ${cents === 1 ? "céntimo" : "céntimos"}`;
+}
+
+function literCard(fills) {
+  const { last, first } = literPrices(fills);
+  const price = (one) => `${show(one.price, 3)}\u00a0€`;
+  return (
+    last &&
+    card(
+      h("h2", {}, first ? literTitle(last.price - first.price) : "El último litro costó"),
+      big(price(last)),
+      first && h("p", {}, `El ${showDay(first.day)} costaba ${price(first)}`),
+    )
+  );
+}
+
+function byVehicle(expenses, vehicles) {
+  const sums = addUp(expenses, "vehicle");
+  const name = (code) => vehicles.find((v) => v.code === code).name;
+  return sums.length > 1 && card(h("h2", {}, "Por vehículo"), bars(sums, name));
+}
+
+function history(title, expenses, vehicles) {
+  return expenses.length > 0 && h("section", {}, h("h2", {}, title), expenseList(expenses, vehicles));
+}
+
 function fuelFigures(expenses, vehicles) {
   const fills = expenses.filter((e) => e.kind === "repostaje");
-  const measured = paid(fills).filter((e) => e.hundredths);
-  const hundredths = measured.reduce((sum, e) => sum + e.hundredths, 0);
-  const trips = vehicles.flatMap((v) => consumption(fills.filter((e) => e.vehicle === v.code)));
-  const used = per100Km(trips);
-  // Cents for each hundredth of a liter are euros for each liter.
-  const liter = hundredths ? show(Math.round((total(measured) * 1000) / hundredths), 3) : "–";
   return [
-    h(
-      "div.pair",
-      {},
-      card(big(used ?? "–"), h("small", {}, "litros cada 100\u00a0km")),
-      card(big(liter), h("small", {}, "€ por litro, de media")),
-    ),
-    !used && h("p.quiet", {}, "Para saber cuánto gastas, apunta dos depósitos llenos con sus kilómetros."),
-    card(h("h2", {}, "Gasto en combustible"), dotChart(chart(fills))),
-    fills.length > 0 && [h("h2", {}, "Repostajes"), expenseList(fills, vehicles)],
+    usedCard(fills, vehicles),
+    literCard(fills),
+    chartCard(fills),
+    byVehicle(fills, vehicles),
+    history("Repostajes", fills, vehicles),
   ];
 }
 
-function workFigures(expenses, vehicles, on) {
+function workFigures(expenses, vehicles) {
   const work = upkeep(expenses);
   const sums = addUp(work, "kind");
-  const name = (code) => vehicles.find((v) => v.code === code).name;
   return [
     card(h("p", {}, "En total"), big(euros(total(work)))),
-    sums.length > 0 && [
-      card(h("h2", {}, "Por tipo"), bars(sums, nameOf)),
-      on.size > 1 && card(h("h2", {}, "Por vehículo"), bars(addUp(work, "vehicle"), name)),
-    ],
-    work.length > 0 && [h("h2", {}, "Historial"), expenseList(work, vehicles)],
+    chartCard(work),
+    sums.length > 0 && card(h("h2", {}, "Por tipo"), bars(sums, nameOf)),
+    byVehicle(work, vehicles),
+    history("Historial", work, vehicles),
   ];
 }
 
@@ -231,7 +286,8 @@ function insuranceFigures(expenses, vehicles) {
   const lastYear = receipts.filter((e) => daysLeft(e.day) > -YEAR_DAYS);
   return [
     card(h("p", {}, "Últimos 12 meses"), big(euros(total(lastYear)))),
-    receipts.length > 0 && [h("h2", {}, "Recibos"), expenseList(receipts, vehicles)],
+    byVehicle(receipts, vehicles),
+    history("Recibos", receipts, vehicles),
   ];
 }
 
@@ -254,7 +310,6 @@ export function statistics({ vehicles, expenses: all, query }) {
       FIGURES[topic](
         all.filter((e) => on.has(e.vehicle)),
         vehicles,
-        on,
       ),
     ],
   };
@@ -274,8 +329,10 @@ function vehicleCard(v) {
       h("b.name", {}, v.name),
       v.plate && plate(v.plate),
       v.last_km > 0 && h("small", {}, `${show(v.last_km)} km`),
-      due && h(urgent(due.left), {}, `${due.name}: ${when(due.left)}`),
+      h("small", {}, due ? `${due.name}: ${when(due.left)}` : "Sin fechas de seguro ni ITV"),
+      due && soonTag(due.left),
     ),
+    arrow(),
   );
 }
 
@@ -294,23 +351,20 @@ const touch = (kind, click, ...children) => h(`button.${kind}`, { type: "button"
 const pencil = () => [icon("pencil"), spoken("Cambiar")];
 
 function countdown(left) {
-  if (left <= 0) {
-    return h("b.urgent", {}, when(left));
-  }
-  const number = big(show(left));
-  number.classList.toggle("urgent", left < SOON_DAYS);
-  return [number, h("b", {}, left === 1 ? "día" : "días")];
+  return left <= 0 ? h("b", {}, when(left)) : [big(show(left)), h("b", {}, left === 1 ? "día" : "días")];
 }
 
 // Says how many days are left, and it is touched to change it.
-function dueCard(name, day, click, ...details) {
-  const known = day && [countdown(daysLeft(day)), h("small", {}, showDay(day))];
+function dateCard(name, day, click, ...details) {
+  const left = day && daysLeft(day);
+  const known = day && [countdown(left), h("small", {}, left < 0 ? showDay(day) : `Hasta el ${showDay(day)}`)];
   return touch(
     "card.due",
     click,
     h("span.cap", {}, h("span", {}, name), pencil()),
-    known || h("b.empty", {}, "Añadir fecha"),
+    known || h("b", {}, "Añadir fecha"),
     details.filter(Boolean).map((detail) => h("small", {}, detail)),
+    day && soonTag(left),
   );
 }
 
@@ -318,8 +372,24 @@ function technicalSheet(v, actions) {
   const facts = v.parts.map(([part, detail], position) =>
     h("li", {}, touch("fact", () => changePart(v, actions, position), h("small", {}, part), h("b", {}, detail), pencil())),
   );
-  const more = h("li", {}, touch("fact", () => changePart(v, actions), h("b", {}, "Añadir dato"), icon("add")));
-  return h("ul.list", {}, facts, v.parts.length < catalog.limits.parts && more);
+  const isFull = facts.length >= catalog.limits.parts;
+  return h(
+    "section",
+    {},
+    h("h2", {}, "Ficha"),
+    facts.length ? h("ul.list", {}, facts) : quiet("Apunta aquí el aceite, las bombillas o los neumáticos que lleva."),
+    !isFull && touch("secondary", () => changePart(v, actions), "Añadir dato"),
+  );
+}
+
+function notes(v, actions) {
+  return h(
+    "section",
+    {},
+    h("h2", {}, "Notas"),
+    v.notes && h("p.card.note", {}, v.notes),
+    touch("secondary", () => changeNotes(v, actions), v.notes ? "Cambiar nota" : "Escribir nota"),
+  );
 }
 
 function searchableHistory(history, vehicles) {
@@ -334,19 +404,18 @@ function searchableHistory(history, vehicles) {
   return [searchBox("Buscar en el historial", "Pieza, trabajo o sitio", "", search), results];
 }
 
-const quiet = (text) => h("p.quiet", {}, text);
-
 export function vehicle({ vehicles: mine, expenses: all, params: [code], actions }) {
   const v = mine.find((one) => one.code === code);
   if (!v) {
     return null;
   }
   const own = all.filter((e) => e.vehicle === code);
-  const history = upkeep(own);
+  const work = upkeep(own);
   return {
     title: v.name,
     back: "/vehiculos",
     edit: `/vehiculos/${code}/cambiar`,
+    tab: "/vehiculos",
     body: [
       h(
         "div.vehicle.main",
@@ -360,29 +429,28 @@ export function vehicle({ vehicles: mine, expenses: all, params: [code], actions
           h("small", {}, v.fuel),
         ),
       ),
+      h("a.button", { href: `/apuntar/${code}` }, "Apuntar gasto"),
       h(
         "div.pair",
         {},
-        dueCard("Seguro", v.insurance_due, () => changeInsurance(v, actions), v.insurer, v.policy && `Póliza ${v.policy}`),
-        dueCard("ITV", v.inspection_due, () => changeInspection(v, actions)),
+        dateCard("Seguro", v.insurance_due, () => changeInsurance(v, actions), v.insurer, v.policy && `Póliza ${v.policy}`),
+        dateCard("ITV", v.inspection_due, () => changeInspection(v, actions)),
       ),
-      h("a.button", { href: `/apuntar/${code}` }, "Apuntar gasto"),
-      h("h2", {}, "Ficha"),
       technicalSheet(v, actions),
-      h("h2", {}, "Notas"),
-      touch(
-        "card.noted",
-        () => changeNotes(v, actions),
-        h(v.notes ? "span.note" : "span.note.empty", {}, v.notes || "Escribe lo que quieras recordar"),
-        pencil(),
+      notes(v, actions),
+      h(
+        "section",
+        {},
+        h("h2", {}, "Historial"),
+        work.length ? searchableHistory(work, mine) : quiet("Aquí verás los mantenimientos que apuntes, con sus kilómetros."),
       ),
-      h("h2", {}, "Historial"),
-      history.length
-        ? searchableHistory(history, mine)
-        : quiet("Aquí verás los mantenimientos que apuntes, con sus kilómetros."),
-      h("p.ends", {}, h("span", {}, "Total gastado"), h("b", {}, euros(total(own)))),
-      v.bought_on && quiet(`Desde que lo compraste: ${showDay(v.bought_on)}.`),
-      link(address("/gastos", mine.length > 1 ? [code] : []), "Ver todos sus gastos"),
+      h(
+        "section",
+        {},
+        h("h2.ends", {}, h("span", {}, "Total gastado"), h("span", {}, euros(total(own)))),
+        v.bought_on && quiet(`Desde que lo compraste: ${showDay(v.bought_on)}.`),
+        link(address("/gastos", mine.length > 1 ? [code] : []), "Ver todos sus gastos"),
+      ),
     ],
   };
 }

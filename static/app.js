@@ -1,11 +1,13 @@
 // The app: shows the screen of each address with the copy of the phone, and keeps it up to date.
 
-import { change, keepMine, keepOther, view } from "./copy.js";
+import { changeBack, keepMine, keepOther, view } from "./copy.js";
 import { h, icon, spoken } from "./dom.js";
 import { chooseKind, editExpense, newExpense, review } from "./editors.js";
 import { editVehicle } from "./garage.js";
 import { about, chooseVehicle, conflicts, expenses, home, statistics, vehicle, vehicles } from "./screens.js";
-import { currentUser, forgetAll, forgetPhotos, myDrafts, readCopy, updateCopy } from "./store.js";
+import { hideNotice, notify } from "./notice.js";
+import { complain } from "./saving.js";
+import { currentUser, forgetAll, forgetPhotos, keepDraft, myDrafts, readCopy, updateCopy } from "./store.js";
 import { closeSession, connection, openWithForm, synchronize } from "./sync.js";
 
 const SCREENS = [
@@ -30,7 +32,6 @@ const SECTIONS = [
   ["/estadisticas", "figures", "Estadísticas"],
   ["/vehiculos", "vehicles", "Vehículos"],
 ];
-const NOTICE_MS = 6500;
 const RETRY_MS = 30_000;
 const MIN_SWIPE = 70;
 // These need the finger for something else.
@@ -42,21 +43,19 @@ let copy = null;
 let drafts = [];
 let isForm = false;
 let hasChanges = false;
+// Whether what is written in this screen is lost by leaving it.
+let isLost = false;
 // There is a new version of the app, which starts in the next page that is loaded.
 let isOld = false;
 
 /* What the screens can do */
 
-function notify(text) {
-  document.querySelector(".notice")?.remove();
-  const notice = h("output.notice", {}, text);
-  document.body.append(notice);
-  setTimeout(() => notice.remove(), NOTICE_MS);
-}
-
+// Returns what undoes the changes.
 async function save(changes) {
-  ({ copy } = await updateCopy((latest) => changes.forEach((one) => change(latest, one))));
+  const saved = await updateCopy((latest) => changes.map((one) => changeBack(latest, one)));
+  copy = saved.copy;
   void exchange();
+  return () => save(saved.result);
 }
 
 async function settle(conflict, isMine) {
@@ -65,9 +64,10 @@ async function settle(conflict, isMine) {
   void exchange();
 }
 
-async function discard(id) {
-  await forgetPhotos(id);
+async function discard(draft) {
+  await forgetPhotos(draft.id);
   await refresh();
+  tell("Gasto descartado.", () => keepDraft(draft));
 }
 
 async function refresh() {
@@ -83,21 +83,35 @@ async function learn(id) {
   }
 }
 
-function confirm(notice) {
-  notify(connection.isReachable ? notice : `${notice} Se enviará cuando haya cobertura.`);
+// Tells what has been done, and maybe offers to undo it.
+function tell(notice, action) {
+  const undo = async () => {
+    try {
+      await action();
+      await refresh();
+      notify("Hemos deshecho el cambio.");
+    } catch (error) {
+      complain(error);
+    }
+  };
+  notify(notice, { undo: action && undo });
 }
 
-async function go(path, notice) {
+function confirm(notice, undo) {
+  tell(connection.isReachable ? notice : `${notice} Se enviará cuando haya cobertura.`, undo);
+}
+
+async function go(path, notice, undo) {
   drafts = await myDrafts();
   open(path);
   if (notice) {
-    confirm(notice);
+    confirm(notice, undo);
   }
 }
 
-async function stay(notice) {
+async function stay(notice, undo) {
   await refresh();
-  confirm(notice);
+  confirm(notice, undo);
 }
 
 const actions = { save, settle, discard, refresh, learn, go, stay };
@@ -170,11 +184,16 @@ function unsentIcon() {
   return h("button.tool.unsent", { type: "button", click: tap }, icon("unsent"), spoken("Sin cobertura"));
 }
 
-function sectionPage({ title, section, body }) {
-  const isHome = section === "/";
+function bar(section) {
   const tabs = SECTIONS.map(([href, art, name]) =>
     h("a", { href, "aria-current": href === section && "page" }, icon(art), h("span", {}, name)),
   );
+  const add = h("a.add", { href: "/apuntar" }, h("i", {}, icon("add")), h("span", {}, "Apuntar", spoken(" un gasto")));
+  return h("nav", { "aria-label": "Secciones" }, add, tabs);
+}
+
+function sectionPage({ title, section, body }) {
+  const isHome = section === "/";
   return [
     h(
       "main.section",
@@ -189,16 +208,11 @@ function sectionPage({ title, section, body }) {
       ),
       body,
     ),
-    h(
-      "nav",
-      { "aria-label": "Secciones" },
-      h("a.add", { href: "/apuntar" }, icon("add"), spoken("Apuntar un gasto")),
-      tabs,
-    ),
+    bar(section),
   ];
 }
 
-function sheetPage({ title, back, edit, close, body }) {
+function sheetPage({ title, back, edit, close, tab, body }) {
   return [
     h(
       "header",
@@ -210,6 +224,7 @@ function sheetPage({ title, back, edit, close, body }) {
       close && h("a.tool", { href: close }, icon("close"), spoken("Cerrar")),
     ),
     h("main.sheet", {}, body),
+    tab && bar(tab),
   ];
 }
 
@@ -237,14 +252,15 @@ function draw() {
     return;
   }
   isForm = Boolean(screen.isForm);
+  isLost = Boolean(screen.isLost);
   hasChanges = false;
   document.title = screen.title;
   const page = screen.section ? sectionPage(screen) : sheetPage(screen);
-  root.replaceChildren(...h("div", {}, page).childNodes);
+  root.replaceChildren(...page.filter(Boolean));
 }
 
 function show() {
-  document.querySelector(".notice")?.remove();
+  hideNotice();
   if (document.startViewTransition) {
     // Another one that starts before this one ends takes its place, and the screen is drawn anyway.
     document.startViewTransition(draw).ready.catch((error) => console.debug("Without animation", error));
@@ -302,6 +318,24 @@ function lose() {
 
 /* Touching */
 
+function askBefore(path) {
+  const shut = () => dialog.close();
+  const dialog = h(
+    "dialog",
+    { "aria-labelledby": "leaving", close: () => dialog.remove() },
+    h(
+      "div.fields",
+      {},
+      h("h2", { id: "leaving" }, "¿Salir sin guardar?"),
+      h("p", {}, "Perderás lo que has escrito."),
+      h("button", { type: "button", click: shut }, "Seguir escribiendo"),
+      h("a.button.secondary", { href: path }, "Salir sin guardar"),
+    ),
+  );
+  document.querySelector("main").append(dialog);
+  dialog.showModal();
+}
+
 document.addEventListener("click", (event) => {
   const link = event.target.closest("a[href]");
   const isOther = event.ctrlKey || event.metaKey || event.shiftKey;
@@ -309,7 +343,12 @@ document.addEventListener("click", (event) => {
     return;
   }
   event.preventDefault();
-  open(link.getAttribute("href"), "replace" in link.dataset);
+  const path = link.getAttribute("href");
+  if (isLost && hasChanges && !link.closest("dialog")) {
+    askBefore(path);
+    return;
+  }
+  open(path, "replace" in link.dataset);
 });
 
 document.addEventListener("input", ({ target }) => {
@@ -343,11 +382,11 @@ document.addEventListener("touchend", (event) => {
 
 function previous() {
   const section = document.querySelector("nav [aria-current]")?.previousElementSibling;
-  return section?.matches(".add") ? null : (section ?? document.querySelector("header a"));
+  return document.querySelector("header a") ?? (section?.matches(".add") ? null : section);
 }
 
 function next() {
-  return document.querySelector("nav [aria-current]")?.nextElementSibling;
+  return document.querySelector("header") ? null : document.querySelector("nav [aria-current]")?.nextElementSibling;
 }
 
 /* Start */

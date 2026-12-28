@@ -12,6 +12,7 @@ const MODULES = [
   "figures",
   "forms",
   "garage",
+  "notice",
   "parts",
   "photos",
   "saving",

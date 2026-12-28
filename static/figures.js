@@ -19,6 +19,7 @@ const SHORT_MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "s
 const GROUPED = /^\d{1,3}(\.\d{3})+$/;
 const NUMBER = /^(\d{1,9})(?:[.,](\d{1,3}))?$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
+export const YEAR_DAYS = 365;
 const CHART_MONTHS = 6;
 export const CHART_DOTS = 8;
 // The dots are worth a round number of euros.
@@ -114,7 +115,7 @@ export function chart(expenses, now = today()) {
     euros: show(Math.round(spent[index] / 100)),
     dots: spent[index] ? Math.max(1, Math.round(spent[index] / dot)) : 0,
   }));
-  return { columns, dot: show(dot / 100) };
+  return { columns, dot: show(dot / 100), cents: spent.reduce((sum, cents) => sum + cents, 0) };
 }
 
 // Compares this month with the previous one up to the same day.
@@ -157,6 +158,14 @@ export function per100Km(trips) {
   const [used, km] = trips.reduce((sum, trip) => [sum[0] + trip[0], sum[1] + trip[1]]);
   // Hundredths of a liter for each kilometer are liters for each 100 kilometers.
   return show(Math.round((used * 10) / km), 1);
+}
+
+// Returns what the last liter cost, and the first one of the same vehicle in a year. The latest expenses go first.
+export function literPrices(fills, now = today()) {
+  const measured = paid(fills).filter((e) => e.hundredths && e.cents && daysLeft(e.day, now) > -YEAR_DAYS);
+  const same = measured.filter((e) => e.vehicle === measured[0].vehicle);
+  const prices = same.map((e) => ({ day: e.day, price: Math.round((e.cents * 1000) / e.hundredths) }));
+  return { last: prices[0], first: prices.length > 1 ? prices.at(-1) : null };
 }
 
 const plain = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();

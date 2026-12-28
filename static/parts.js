@@ -1,14 +1,15 @@
 // Pieces that several screens share.
 
 import { nameOf } from "./catalog.js";
-import { h, icon, spoken, svg } from "./dom.js";
-import { CHART_DOTS, daysLeft, euros, excerpt, show, showDay } from "./figures.js";
+import { arrow, h, icon, svg } from "./dom.js";
+import { chart, CHART_DOTS, daysLeft, euros, excerpt, show, showDay } from "./figures.js";
 
 export const SOON_DAYS = 30;
 const DUES = { insurance_due: "Seguro", inspection_due: "ITV" };
 const DOT = 14;
 const LONG = 9;
 const LONGEST = 13;
+const SHORT_WRITTEN = 3;
 const LONG_WRITTEN = 6;
 const LONGEST_WRITTEN = 8;
 
@@ -23,8 +24,8 @@ export function big(text) {
 // Field for the number that matters most. It is as wide as what is written, so that its unit stays next to it.
 export function bigInput(attributes, unit) {
   const fit = () => {
-    const { length } = input.value || input.placeholder;
-    input.style.setProperty("--letters", length);
+    const { length } = input.value;
+    input.style.setProperty("--letters", Math.max(length, SHORT_WRITTEN));
     line.classList.toggle("long", length > LONG_WRITTEN);
     line.classList.toggle("longest", length > LONGEST_WRITTEN);
   };
@@ -34,10 +35,18 @@ export function bigInput(attributes, unit) {
   return line;
 }
 
-export const row = (name, attributes, hint) =>
-  h("label", {}, h("span", {}, name, hint && h("small", {}, hint)), h("input", { autocomplete: "off", ...attributes }));
+// Puts a name, and maybe a hint, over something to fill in.
+export const ask = (name, hint, ...inside) => h("label.ask", {}, h("b", {}, name), hint && h("small", {}, hint), inside);
 
-function entry({ href, art, title, under, detail, notice, value, below, isUrgent }) {
+export function field(name, attributes, { hint, unit } = {}) {
+  const input = h("input", { autocomplete: "off", ...attributes });
+  return ask(name, hint, h("span.put", {}, input, unit && h("span", { "aria-hidden": "true" }, unit)));
+}
+
+// Says with words, and not only with a color, that something has to be done.
+export const tag = (text) => h("span.tag", {}, icon("warn"), text);
+
+function entry({ href, art, title, under, detail, notice, value, below }) {
   return h(
     "li",
     {},
@@ -46,7 +55,8 @@ function entry({ href, art, title, under, detail, notice, value, below, isUrgent
       { href },
       icon(art.icon, art.color),
       h("span.what", {}, h("span", {}, title), h("small", {}, under), detail && h("small.detail", {}, detail), notice && h("small", {}, notice)),
-      h(isUrgent ? "span.value.urgent" : "span.value", {}, h("b", {}, value), below && h("small", {}, below)),
+      h("span.value", {}, h("b", {}, value), below && h("small", {}, below)),
+      arrow(),
     ),
   );
 }
@@ -92,23 +102,15 @@ export function duesOf(vehicles) {
   return found.sort((a, b) => a.left - b.left);
 }
 
-function shortly(left) {
-  if (left < 0) {
-    return "Vencido";
-  }
-  return left === 0 ? "Hoy" : inDays(left);
-}
+export const soonTag = (left) => left < SOON_DAYS && tag(left < 0 ? "Vencido" : "Vence pronto");
 
 function dueEntry({ vehicle, name, day, left }) {
-  const soon = left < SOON_DAYS ? "falta poco" : "faltan";
   return entry({
     href: `/vehiculos/${vehicle.code}`,
     art: vehicle,
     title: name,
     under: `${showDay(day)} · ${vehicle.name}`,
-    value: shortly(left),
-    below: left > 0 && soon,
-    isUrgent: left < SOON_DAYS,
+    value: inDays(left),
   });
 }
 
@@ -119,14 +121,19 @@ function column({ name, euros: amount, dots }, isNow) {
     svg("circle", { cx: 5, cy: (CHART_DOTS - i) * DOT - DOT / 2, r: 5, class: i < dots && "on" }),
   );
   const drawing = svg("svg", { viewBox: `0 0 10 ${CHART_DOTS * DOT}`, "aria-hidden": "true" }, circles);
-  return h(isNow ? "div.now" : "div", {}, h("small", {}, amount), drawing, h("small", {}, name));
+  return h(isNow ? "div.now" : "div", {}, h("small", {}, `${amount}\u00a0€`), drawing, h("small", {}, name));
 }
 
 export function dotChart({ columns, dot }) {
   return [
     h("div.chart", {}, columns.map((one, index) => column(one, index === columns.length - 1))),
-    h("small", {}, `Euros al mes. Cada punto son unos ${dot}\u00a0€.`),
+    h("small", {}, `Cada punto son unos ${dot}\u00a0€.`),
   ];
+}
+
+export function chartCard(expenses) {
+  const drawn = chart(expenses);
+  return h("section.card", {}, h("h2", {}, `${euros(drawn.cents)} en seis meses`), dotChart(drawn));
 }
 
 // Switches the vehicles on and off. Without any there would be nothing to see, so it means all of them.
@@ -140,11 +147,10 @@ export function vehicleFilter(vehicles, on, address) {
   };
   const buttons = vehicles.map((v) => {
     const attributes = { href: after(v.code), role: "switch", "aria-checked": `${on.has(v.code)}`, "data-replace": true };
-    return h("a", attributes, icon(v.icon, v.color), spoken(v.name));
+    const box = h("span.box", {}, on.has(v.code) && svg("svg", { viewBox: "0 0 24 24" }, svg("path", { d: "m4 13 5 5L20 6" })));
+    return h("a", attributes, icon(v.icon, v.color), h("span", {}, box, h("span", {}, v.name)));
   });
-  const names = vehicles.filter((v) => on.has(v.code)).map((v) => v.name);
-  const isAll = names.length === vehicles.length;
-  return [h("div.filter", {}, buttons), !isAll && h("p.note", {}, `Solo ${names.join(", ")}`)];
+  return h("div.filter", { role: "group", "aria-label": "Vehículos que se ven" }, buttons);
 }
 
 export function bars(sums, name) {
@@ -171,7 +177,7 @@ export function deletion(title, warning, onConfirm) {
 // A field that calls back with what is written in it.
 export function searchBox(label, hint, value, search) {
   const input = ({ target }) => search(target.value);
-  return h("input", { type: "search", value, placeholder: hint, "aria-label": label, input });
+  return field(label, { type: "search", value, input }, { hint });
 }
 
 const PLATE = /^(\d{4})[\s-]*([B-DF-HJ-NP-TV-Z]{3})$/;

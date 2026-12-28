@@ -7,6 +7,7 @@ from conftest import CAR, TOLL
 from playwright.sync_api import sync_playwright
 from werkzeug.serving import make_server
 
+import records
 import web
 from store import Store
 
@@ -160,6 +161,7 @@ def test_chart(figures):
     assert [column["dots"] for column in drawn["columns"]] == [0, 0, 0, 0, 1, 4]
     assert [column["euros"] for column in drawn["columns"]][-2:] == ["1", "80"]
     assert drawn["dot"] == "20"
+    assert drawn["cents"] == 8101
     assert all(column["dots"] == 0 for column in figures("chart", [], NOW)["columns"])
 
 
@@ -179,6 +181,20 @@ def test_versus_last_month(figures, before, now, words):
 
 def test_nothing_to_compare_with(figures):
     assert figures("versusLastMonth", [expense(), expense("2026-12-16")], NOW) is None
+
+
+def test_the_price_of_the_liter(figures):
+    old = expense("2026-01-01", 1000, vehicle="car", hundredths=5000)
+    fills = [
+        expense("2027-01-10", 7474, vehicle="car", hundredths=5230),
+        expense("2027-01-09", 9999, vehicle="bike", hundredths=1000),
+        expense("2027-01-08", 5000, vehicle="car"),
+        expense("2027-01-01", 7000, vehicle="car", hundredths=5000),
+    ]
+    prices = [{"day": "2027-01-10", "price": 1429}, {"day": "2027-01-01", "price": 1400}]
+    assert figures("literPrices", [*fills, old], NOW) == {"last": prices[0], "first": prices[1]}
+    assert figures("literPrices", fills[:1], NOW) == {"last": prices[0], "first": None}
+    assert figures("literPrices", [], NOW).get("last") is None
 
 
 def fill(km, hundredths, is_full=True, **values):
@@ -264,8 +280,8 @@ def test_an_expense_of_the_form(forms):
 @pytest.mark.parametrize(
     ("kind", "wrong", "problem"),
     [
-        ("peaje", {"amount": ""}, "Importe: escribe cuánto has pagado."),
-        ("peaje", {"amount": "0"}, "Importe: escribe cuánto has pagado."),
+        ("peaje", {"amount": ""}, "Importe: escribe cuánto has pagado, por ejemplo 45,50."),
+        ("peaje", {"amount": "0"}, "Importe: escribe cuánto has pagado, por ejemplo 45,50."),
         ("otro", {"work": " "}, "Qué es: escribe qué has pagado"),
         ("peaje", {"amount": "diez"}, "Importe: escribe un número con 2 decimales como mucho y sin letras"),
         ("peaje", {"amount": "1000000,01"}, "Importe: escribe un número"),
@@ -278,6 +294,20 @@ def test_an_expense_of_the_form(forms):
 )
 def test_an_expense_with_a_mistake(forms, kind, wrong, problem):
     assert forms("expenseOf", {**FUEL, **wrong}, kind, NOW).startswith(problem)
+
+
+@pytest.mark.parametrize(
+    ("typed", "price"),
+    [
+        ({"amount": "74,74", "units": "52,30"}, "1,429"),
+        ({"amount": "74,74", "units": "0"}, ""),
+        ({"amount": "74,74", "units": "x"}, ""),
+        ({"units": "52,30"}, ""),
+        ({}, ""),
+    ],
+)
+def test_what_a_liter_costs(forms, typed, price):
+    assert forms("literPrice", typed) == price
 
 
 def test_when_it_ends(forms):
@@ -342,6 +372,7 @@ def test_something_useful_after_saving(forms, kind, first, second, useful):
         ({}, "mantenimiento", {"work"}),
         ({}, "otro", {"work", "day", "amount", "due"}),
         ({"units": "", "price": "", "km": ""}, "peaje", set()),
+        ({"price": ""}, "repostaje", set()),
     ],
 )
 def test_only_what_is_not_clear_is_open(forms, said, kind, look):
@@ -384,6 +415,16 @@ def test_what_is_added_changed_and_deleted_is_seen_at_once(phone):
     assert [(e["code"], e["cents"]) for e in end["view"]["expenses"]] == [("new", 640), ("toll", 1)]
     assert (end["view"]["vehicles"][0]["last_km"], end["view"]["vehicles"][0]["uses"]) == (9000, 2)
     assert end["copy"]["expenses"] == SERVER["expenses"]
+
+
+def test_a_change_goes_back(phone):
+    changed = {"type": "expense", "code": "toll", "value": {**TOLL, "cents": 1}, "seen": "one"}
+    for one, after in ((NEW_TOLL, SERVER["expenses"]), (changed, SERVER["expenses"])):
+        first = phone(SERVER, ["changeBack", one])
+        end = phone(first["copy"], ["change", first["done"][0]])
+        assert {(e["code"], e["cents"]) for e in end["view"]["expenses"]} == {(e["code"], e["cents"]) for e in after}
+        # The server only accepts it over what this phone had saved.
+        assert end["copy"]["changes"][0]["bases"] == [one["seen"]]
 
 
 def test_the_latest_day_goes_first(phone):
@@ -486,3 +527,8 @@ def test_only_the_plates_with_a_known_shape_have_the_blue_band(page, text, drawn
     }}"""
     # A plate is an element, which cannot leave the page.
     assert page.evaluate(script, ["parts", "plate", [text]]) == [drawn, has_band]
+
+
+def test_every_kind_can_be_chosen(page):
+    chosen = page.evaluate("async () => Object.values((await import('/static/editors.js')).KIND_GROUPS).flat()")
+    assert sorted([*chosen, "repostaje"]) == sorted(records.KINDS)

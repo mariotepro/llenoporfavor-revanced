@@ -77,6 +77,19 @@ export function change(copy, { type, code, value, seen }) {
   }
 }
 
+// Writes down a change and returns the one that undoes it.
+export function changeBack(copy, one) {
+  const { type, code } = one;
+  const found = withChanges(copy, type).find((record) => record.code === code);
+  change(copy, one);
+  const { version: seen } = copy.changes.find((other) => isSame(other, one));
+  if (!found) {
+    return { type, code, value: null, seen };
+  }
+  const { code: _code, version: _version, ...value } = found;
+  return { type, code, value, seen };
+}
+
 // Marks and returns the next changes for the server. Those with a problem wait for the person.
 export function toSend(copy) {
   const next = copy.changes.filter((one) => !one.problem).slice(0, catalog.changes);

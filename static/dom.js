@@ -34,4 +34,11 @@ export function icon(name, color = "rojo") {
   return drawing;
 }
 
+// Shows that something opens another screen.
+export function arrow() {
+  const drawing = icon("go");
+  drawing.classList.add("go");
+  return drawing;
+}
+
 export const spoken = (text) => h("span.spoken", {}, text);
