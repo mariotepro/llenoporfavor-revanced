@@ -11,7 +11,6 @@ import {
   euros,
   literPrices,
   matches,
-  paid,
   per100Km,
   show,
   showDay,
