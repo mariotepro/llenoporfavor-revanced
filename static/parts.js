@@ -1,7 +1,7 @@
 // Pieces that several screens share.
 
 import { nameOf } from "./catalog.js";
-import { arrow, h, icon, svg } from "./dom.js";
+import { arrow, h, icon, spoken, svg } from "./dom.js";
 import { chart, CHART_DOTS, daysLeft, euros, excerpt, show, showDay } from "./figures.js";
 
 export const SOON_DAYS = 30;
@@ -44,9 +44,9 @@ export function field(name, attributes, { hint, unit } = {}) {
 }
 
 // Says with words, and not only with a color, that something has to be done.
-export const tag = (text) => h("span.tag", {}, icon("warn"), text);
+export const tag = (text, kind = "span.tag") => h(kind, {}, icon("warn"), text);
 
-function entry({ href, art, title, under, detail, notice, value, below }) {
+export function entry({ href, art, title, under, detail, notice, value, below }) {
   return h(
     "li",
     {},
@@ -116,18 +116,19 @@ function dueEntry({ vehicle, name, day, left }) {
 
 export const dueList = (dues) => h("ul.list", {}, dues.map(dueEntry));
 
-function column({ name, euros: amount, dots }, isNow) {
+function column({ name, amount, dots }, isNow, sign) {
   const circles = Array.from({ length: CHART_DOTS }, (_, i) =>
     svg("circle", { cx: 5, cy: (CHART_DOTS - i) * DOT - DOT / 2, r: 5, class: i < dots && "on" }),
   );
   const drawing = svg("svg", { viewBox: `0 0 10 ${CHART_DOTS * DOT}`, "aria-hidden": "true" }, circles);
-  return h(isNow ? "div.now" : "div", {}, h("small", {}, `${amount}\u00a0€`), drawing, h("small", {}, name));
+  return h(isNow ? "div.now" : "div", {}, h("small", {}, `${amount}${sign}`), drawing, h("small", {}, name));
 }
 
-export function dotChart({ columns, dot }) {
+// Columns of dots, one for each month. The kilometers leave out their sign, because it does not fit in small phones.
+export function dotChart({ columns, dot }, unit = "€", sign = "\u00a0€") {
   return [
-    h("div.chart", {}, columns.map((one, index) => column(one, index === columns.length - 1))),
-    h("small", {}, `Cada punto son unos ${dot}\u00a0€.`),
+    h("div.chart", {}, columns.map((one, index) => column(one, index === columns.length - 1, sign))),
+    h("small", {}, `Cada punto son unos ${dot}\u00a0${unit}.`),
   ];
 }
 
@@ -172,6 +173,16 @@ export function deletion(title, warning, onConfirm) {
     h("p", {}, `${warning} No se puede deshacer.`),
     h("button.danger", { type: "button", click: onConfirm }, "Sí, borrar"),
   );
+}
+
+// Opens a small window over the screen, with something to fill in or to choose.
+export function openDialog(title, box, leaving) {
+  const shut = h("button.tool", { type: "button", click: () => dialog.close() }, icon("close"), spoken(leaving));
+  box.prepend(h("div.top", {}, h("h2", {}, title), shut));
+  const dialog = h("dialog", { "aria-label": title, close: () => dialog.remove() }, box);
+  // Inside the screen, so that it goes away with it.
+  document.querySelector("main").append(dialog);
+  dialog.showModal();
 }
 
 // A field that calls back with what is written in it.

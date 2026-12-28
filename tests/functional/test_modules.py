@@ -159,7 +159,7 @@ def test_chart(figures):
     drawn = figures("chart", [expense(cents=8001), expense("2026-12-31", 100), expense("2026-07-31", 999999)], NOW)
     assert [column["name"] for column in drawn["columns"]] == ["ago", "sept", "oct", "nov", "dic", "ene"]
     assert [column["dots"] for column in drawn["columns"]] == [0, 0, 0, 0, 1, 4]
-    assert [column["euros"] for column in drawn["columns"]][-2:] == ["1", "80"]
+    assert [column["amount"] for column in drawn["columns"]][-2:] == ["1", "80"]
     assert drawn["dot"] == "20"
     assert drawn["cents"] == 8101
     assert all(column["dots"] == 0 for column in figures("chart", [], NOW)["columns"])
@@ -206,6 +206,9 @@ def test_the_price_of_the_pump_is_the_exact_one(figures, hundredths):
     assert figures("literPrices", fills, NOW)["last"]["price"] == 1199
 
 
+DAYS = ("2027-01-01", "2027-01-02", "2027-01-03")
+
+
 def fill(km, hundredths, is_full=True, **values):
     """Refuelling."""
     return expense(km=km, hundredths=hundredths, is_full=is_full, **values)
@@ -222,10 +225,78 @@ def fill(km, hundredths, is_full=True, **values):
         ([fill(1000, 5000), fill(1000, 4000)], []),
         ([fill(1000, 5000), fill(2000, None)], []),
         ([fill(1000, 5000), fill(None, 4000), fill(2000, 4000, kind="peaje")], []),
+        # What was poured without writing the kilometers, or the liters, was also used.
+        ([fill(1000, 5000, day=DAYS[0]), fill(None, 3000, day=DAYS[1]), fill(2000, 4000, day=DAYS[2])], [[7000, 1000]]),
+        ([fill(1000, 5000), fill(1500, None, False), fill(2000, 4000), fill(3000, 5000)], [[5000, 1000]]),
     ],
 )
 def test_consumption(figures, fills, trips):
     assert figures("consumption", fills) == trips
+
+
+def test_the_kilometers_since_the_previous_refueling(figures):
+    fills = [fill(1000, 5000), fill(1500, 3000, False), fill(1500, 3000), fill(2100, 3000)]
+    assert [one["since"] for one in figures("refuelings", fills)] == [None, 500, None, 600]
+
+
+def test_the_chart_of_kilometers(figures):
+    fills = [{"day": day, "since": km} for day, km in (("2026-12-01", None), ("2026-12-20", 850), ("2027-01-10", 90))]
+    drawn = figures("kilometersChart", fills, NOW)
+    assert [(column["amount"], column["dots"]) for column in drawn["columns"]][-2:] == [("850", 8), ("90", 1)]
+    assert (drawn["dot"], drawn["total"]) == ("110", 940)
+
+
+@pytest.fixture
+def costs(page):
+    """Use a function of costs.js."""
+    return lambda name, *values: page.evaluate(CALL, ["costs", name, values])
+
+
+def test_the_real_cost_of_a_kilometer(costs):
+    expenses = [
+        fill(1000, 5000, day="2026-03-01", cents=7000),
+        fill(3000, 6000, day="2026-12-01", cents=9000),
+        expense("2026-05-01", 30000, kind="seguro"),
+        expense("2026-06-01", 5000, kind="revision", km=2000),
+        expense("2026-07-01", 1000, kind="otro"),
+        # None of these is for those kilometers.
+        expense("2026-04-01", 900000, kind="compra"),
+        expense("2026-05-01", 40000, kind="seguro", is_before=True),
+        expense("2027-01-10", 8000, kind="multa"),
+        fill(500, 5000, day="2026-01-15", cents=7000),
+    ]
+    cost = costs("realCost", expenses, NOW)
+    assert cost["groups"] == [["Papeles", 1500], ["Combustible", 450], ["Taller", 250], ["En ruta", 50]]
+    assert (cost["km"], cost["cents"], cost["each"], cost["hundredths"]) == (2000, 45000, 2250, 6000)
+    assert (cost["since"], cost["days"]) == ("2026-03-01", 275)
+    assert costs("perKm", cost) == f"0,23{SPACE}€"
+
+
+@pytest.mark.parametrize(
+    "expenses",
+    [
+        [],
+        [fill(1000, 5000)],
+        [fill(1000, 5000), fill(1000, 5000)],
+        # Without a day between them, nobody knows what was paid for those kilometers.
+        [fill(1000, 5000), fill(2000, 5000)],
+    ],
+)
+def test_without_two_odometers_there_is_no_cost(costs, expenses):
+    assert costs("realCost", expenses, NOW) is None
+
+
+@pytest.mark.parametrize(
+    ("used", "odd"),
+    [
+        ([50, 50, 50, 70], [0, 0, 0, 40]),
+        ([50, 50, 50, 57, 40], [0, 0, 0, 0, -20]),
+        ([50, 50, 70], [0, 0, 0]),
+        ([50, 50, None, 50, 70], [0, 0, 0, 0, 40]),
+    ],
+)
+def test_what_is_not_normal(costs, used, odd):
+    assert costs("oddities", [{"trip": one and [one, 10]} for one in used]) == odd
 
 
 def test_liters_for_each_100_km(figures):
@@ -406,7 +477,7 @@ def test_what_another_owner_paid_does_not_add_up(figures):
     expenses = [expense(kind="itv"), expense(kind="itv", is_before=True), expense("2026-12-10", 9000, is_before=True)]
     assert figures("total", expenses) == 1000
     assert figures("addUp", expenses, "kind") == [["itv", 1000]]
-    assert [column["euros"] for column in figures("chart", expenses, NOW)["columns"]][-2:] == ["0", "10"]
+    assert [column["amount"] for column in figures("chart", expenses, NOW)["columns"]][-2:] == ["0", "10"]
     assert figures("versusLastMonth", expenses, NOW) is None
 
 

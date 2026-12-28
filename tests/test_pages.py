@@ -286,6 +286,30 @@ def test_an_old_version_of_the_app_keeps_the_photos(signed_in, with_photo):
     assert signed_in.get("/fotos/one").data == JPEG
 
 
+def test_the_photo_of_a_vehicle_leaves_with_it(signed_in, stranger, car):
+    def change(value, version, base):
+        return signed_in.change(changed("vehicle", car, value, version, [base]))["results"]
+
+    def photo():
+        return signed_in.change()["data"]["vehicles"][0]["photo"]
+
+    old = {field: value for field, value in CAR.items() if field != "photo"}
+    known = signed_in.change()["data"]["vehicles"][0]["version"]
+    for code in ("one", "two"):
+        assert signed_in.post(f"/fotos/{code}", data=JPEG).json == {"saved": True}
+    assert change({**CAR, "photo": "one"}, "2", known) == SAVED
+    assert signed_in.get("/fotos/one").data == JPEG
+    assert stranger.get("/fotos/one").status_code == 404
+    # A phone with an old version of the app does not know that there is a photo.
+    assert change(old, "3", "2") == SAVED
+    assert photo() == "one"
+    assert change({**CAR, "photo": "two"}, "4", "3") == SAVED
+    assert signed_in.get("/fotos/one").status_code == 404
+    gone = changed("vehicle", car, None, "5", ["4"], expenses=0)
+    assert signed_in.change(gone)["results"] == SAVED
+    assert signed_in.get("/fotos/two").status_code == 404
+
+
 def test_a_photo_waits_for_its_expense_but_not_forever(signed_in, car, clock):
     signed_in.post("/fotos/one", data=JPEG)
     signed_in.change(changed("expense", "toll", TOLL))

@@ -1,6 +1,7 @@
 // The app: shows the screen of each address with the copy of the phone, and keeps it up to date.
 
 import { changeBack, keepMine, keepOther, view } from "./copy.js";
+import { costs } from "./costs.js";
 import { h, icon, spoken } from "./dom.js";
 import { chooseKind, editExpense, newExpense, review } from "./editors.js";
 import { editVehicle } from "./garage.js";
@@ -19,6 +20,7 @@ const SCREENS = [
   [/^\/vehiculos\/nuevo$/, editVehicle],
   [/^\/vehiculos\/([^/]+)$/, vehicle],
   [/^\/vehiculos\/([^/]+)\/cambiar$/, editVehicle],
+  [/^\/vehiculos\/([^/]+)\/costes$/, costs],
   [/^\/apuntar$/, chooseVehicle],
   [/^\/apuntar\/([^/]+)$/, chooseKind],
   [/^\/apuntar\/([^/]+)\/([^/]+)$/, newExpense],

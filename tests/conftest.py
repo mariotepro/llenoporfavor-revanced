@@ -31,6 +31,7 @@ CAR = {
     "policy": "",
     "parts": [["Aceite", "5W-30"]],
     "notes": "",
+    "photo": "",
 }
 TOLL = {
     "vehicle": "car",

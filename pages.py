@@ -51,6 +51,7 @@ def prepare(state) -> None:
 @pages.get("/vehiculos", endpoint="vehicles")
 @pages.get("/vehiculos/<code>", endpoint="vehicle")
 @pages.get("/vehiculos/<code>/cambiar", endpoint="change_vehicle")
+@pages.get("/vehiculos/<code>/costes", endpoint="costs")
 @pages.get("/apuntar", endpoint="choose_vehicle")
 @pages.get("/apuntar/<code>", endpoint="choose_kind")
 @pages.get("/apuntar/<code>/<kind>", endpoint="new_expense")
@@ -129,7 +130,7 @@ def checked_change(change) -> dict:
 
 @pages.post("/fotos/<code>")
 def add_photo(code: str) -> Response:
-    """Save a photo that an expense is going to have, and tell whether it is saved."""
+    """Save a photo that an expense or a vehicle is going to have, and tell whether it is saved."""
     data = request.get_data()
     is_right = data.startswith(JPEG_START) and len(code) <= records.LIMITS["code"]
     return jsonify(saved=is_right and garage().add_photo(g.user["id"], code, data))

@@ -9,10 +9,12 @@ const SIDE = 1800;
 const QUALITIES = [0.8, 0.6, 0.4, 0.2];
 // Together they have to fit in what the server accepts.
 const MAX_BYTES = 550 * 1024;
+export const NOT_OPENED = "No podemos abrir esa foto. Prueba con otra.";
 const NEEDS_COVERAGE = "Hace falta cobertura para verla";
 const LOST = "Esta foto no se ha guardado bien. Quítala y vuelve a añadirla.";
 
-async function shrink(file) {
+// Returns a photo that the server accepts.
+export async function shrink(file) {
   const image = await createImageBitmap(file);
   const scale = Math.min(1, SIDE / Math.max(image.width, image.height));
   const canvas = document.createElement("canvas");
@@ -29,6 +31,8 @@ async function shrink(file) {
   throw new Error("The photo is too big");
 }
 
+export const whyNotSeen = (error) => (error.status === 404 ? LOST : NEEDS_COVERAGE);
+
 // Shows a photo, which may take a while to arrive, and grows when it is touched.
 function thumbnail(photo, number) {
   const image = h("img", { alt: `Ampliar foto ${number}` });
@@ -43,7 +47,7 @@ function thumbnail(photo, number) {
     })
     .catch((error) => {
       console.warn("Photo not seen", error);
-      button.replaceWith(h("small", {}, error.status === 404 ? LOST : NEEDS_COVERAGE));
+      button.replaceWith(h("small", {}, whyNotSeen(error)));
     });
   return button;
 }
@@ -85,7 +89,7 @@ export function picker({ saved = [], onChange = () => {} }) {
       onChange(photos);
     } catch (error) {
       console.warn("Photo not opened", error);
-      notify("No podemos abrir esa foto. Prueba con otra.", { isProblem: true });
+      notify(NOT_OPENED, { isProblem: true });
     }
   };
   const choose = ({ target }) => {

@@ -93,12 +93,12 @@ async function sendPhoto(token, photo) {
   await (saved ? keepSentPhoto(photo.code, blob) : keepRefusedPhoto(photo, blob));
 }
 
-function photosInUse({ expenses, changes }) {
-  const all = [...expenses, ...changes.map((change) => change.value)];
-  return new Set(all.flatMap((value) => value?.photos ?? []));
+function photosInUse({ vehicles, expenses, changes }) {
+  const all = [...vehicles, ...expenses, ...changes.map((change) => change.value)];
+  return new Set(all.flatMap((value) => value?.photos ?? value?.photo ?? []));
 }
 
-// Returns a photo of an expense. Those of other phones are brought the first time that they are seen.
+// Returns a photo of an expense or a vehicle. Those of other phones are brought the first time that they are seen.
 export async function openPhoto(code) {
   const kept = await photoOf(code);
   if (kept) {

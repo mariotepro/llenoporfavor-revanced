@@ -2,16 +2,15 @@
 
 import { catalog, groupOf, KIND_GROUPS, nameOf } from "./catalog.js";
 import { inServer } from "./copy.js";
+import { costCard, NO_REFUELINGS, perKm, realCost, usedIn } from "./costs.js";
 import { arrow, h, icon, spoken } from "./dom.js";
 import {
   addUp,
   chart,
-  consumption,
   daysLeft,
   euros,
   literPrices,
   matches,
-  per100Km,
   show,
   showDay,
   showMonth,
@@ -27,6 +26,7 @@ import {
   dotChart,
   dueList,
   duesOf,
+  entry,
   expenseList,
   link,
   plate,
@@ -37,6 +37,7 @@ import {
   vehicleFilter,
   when,
 } from "./parts.js";
+import { banner, photoButton, picture } from "./picture.js";
 
 const SHOWN_AT_START = 3;
 const SHOWN_DUES = 3;
@@ -46,6 +47,7 @@ const NO_EXPENSES = "Todavía no hay ninguno. Pulsa «Apuntar» para añadir el 
 const card = (...children) => h("div.card", {}, children);
 const upkeep = (expenses) => expenses.filter((e) => groupOf(e.kind) === "upkeep");
 const quiet = (text) => h("p.quiet", {}, text);
+const only = (expenses, kinds) => expenses.filter((e) => kinds.includes(e.kind));
 
 /* Start */
 
@@ -210,20 +212,22 @@ export function expenses({ vehicles, expenses: all, query }) {
 
 /* Statistics */
 
-function usedCard(fills, vehicles) {
-  const measured = vehicles
-    .map((v) => ({ name: v.name, trips: consumption(fills.filter((e) => e.vehicle === v.code)) }))
-    .filter(({ trips }) => trips.length > 0);
-  if (!measured.length) {
-    return quiet("Para saber cuánto gastas, apunta dos depósitos llenos con sus kilómetros.");
-  }
-  const trips = measured.flatMap((one) => one.trips);
-  const km = trips.reduce((sum, trip) => sum + trip[1], 0);
-  return card(
-    h("h2", {}, measured.length === 1 ? `${measured[0].name} gasta` : "De media, gastas"),
-    big(per100Km(trips)),
-    h("p", {}, `litros cada 100\u00a0km, en ${show(km)}\u00a0km`),
-  );
+// What each vehicle uses and costs. It opens its own screen.
+function usedList(expenses, vehicles) {
+  const rows = vehicles.map((v) => {
+    const own = expenses.filter((e) => e.vehicle === v.code);
+    const used = usedIn(own);
+    const cost = realCost(own);
+    return entry({
+      href: `/vehiculos/${v.code}/costes`,
+      art: v,
+      title: v.name,
+      under: used ? `${used} L cada 100\u00a0km` : "Falta otro depósito lleno",
+      value: cost && perKm(cost),
+      below: cost && "por km",
+    });
+  });
+  return h("ul.list", {}, rows);
 }
 
 function literTitle(change) {
@@ -260,18 +264,18 @@ function history(title, expenses, vehicles) {
 }
 
 // A liter of one fuel says nothing about the price of another.
-function byFuel(fills, vehicles) {
+function byFuel(fills, expenses, vehicles) {
   return catalog.fuels.map((fuel) => {
-    const users = vehicles.filter((v) => v.fuel === fuel);
+    const users = vehicles.filter((v) => v.fuel === fuel && fills.some((e) => e.vehicle === v.code));
     const own = fills.filter((e) => users.some((v) => v.code === e.vehicle));
-    return own.length > 0 && h("section", {}, h("h2", {}, fuel), usedCard(own, users), literCard(own, users));
+    return own.length > 0 && h("section", {}, h("h2", {}, fuel), usedList(expenses, users), literCard(own, users));
   });
 }
 
 function fuelFigures(expenses, vehicles) {
-  const fills = expenses.filter((e) => e.kind === "repostaje");
+  const fills = only(expenses, ["repostaje"]);
   return [
-    fills.length ? byFuel(fills, vehicles) : usedCard(fills, vehicles),
+    fills.length ? byFuel(fills, expenses, vehicles) : quiet(NO_REFUELINGS),
     chartCard(fills),
     byVehicle(fills, vehicles),
     history("Repostajes", fills, vehicles),
@@ -288,8 +292,6 @@ function groupFigures(expenses, vehicles, title = "Gastos") {
     history(title, expenses, vehicles),
   ];
 }
-
-const only = (expenses, kinds) => expenses.filter((e) => kinds.includes(e.kind));
 
 const FIGURES = {
   combustible: fuelFigures,
@@ -327,7 +329,8 @@ function vehicleCard(v) {
   return h(
     "a.card.vehicle",
     { href: `/vehiculos/${v.code}` },
-    icon(v.icon, v.color),
+    // Its name is next to it, so the photo has nothing to add for whoever cannot see it.
+    v.photo ? picture(v, "", () => icon(v.icon, v.color)) : icon(v.icon, v.color),
     h(
       "span",
       {},
@@ -422,10 +425,11 @@ export function vehicle({ vehicles: mine, expenses: all, params: [code], actions
     edit: `/vehiculos/${code}/cambiar`,
     tab: "/vehiculos",
     body: [
+      v.photo && banner(v, actions),
       h(
         "div.vehicle.main",
         {},
-        icon(v.icon, v.color),
+        h("div.drawn", {}, icon(v.icon, v.color), !v.photo && photoButton(v, actions, "Añadir foto")),
         h(
           "span",
           {},
@@ -441,6 +445,7 @@ export function vehicle({ vehicles: mine, expenses: all, params: [code], actions
         dateCard("Seguro", v.insurance_due, () => changeInsurance(v, actions), v.insurer, v.policy && `Póliza ${v.policy}`),
         dateCard("ITV", v.inspection_due, () => changeInspection(v, actions)),
       ),
+      costCard(v, own),
       technicalSheet(v, actions),
       notes(v, actions),
       h(
@@ -496,6 +501,7 @@ const FIELDS = {
   work: ["Qué se ha hecho", same],
   place: ["Sitio", same],
   note: ["Nota", same],
+  photo: ["Foto", (value) => (value ? "Con foto" : "Sin foto")],
   photos: ["Fotos", (codes = []) => show(codes.length)],
 };
 
