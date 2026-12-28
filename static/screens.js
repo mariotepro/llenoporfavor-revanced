@@ -235,15 +235,17 @@ function literTitle(change) {
   return `El litro ha ${change > 0 ? "subido" : "bajado"} ${cents} ${cents === 1 ? "céntimo" : "céntimos"}`;
 }
 
-function literCard(fills) {
+function literCard(fills, vehicles) {
   const { last, first } = literPrices(fills);
   const price = (one) => `${show(one.price, 3)}\u00a0€`;
+  const name = (one) => vehicles.find((v) => v.code === one.vehicle).name;
   return (
     last &&
     card(
       h("h2", {}, first ? literTitle(last.price - first.price) : "El último litro costó"),
       big(price(last)),
-      first && h("p", {}, `El ${showDay(first.day)} costaba ${price(first)}`),
+      h("p", {}, `${showDay(last.day)} · ${name(last)}`),
+      first && h("p", {}, `Antes costaba ${price(first)}: ${showDay(first.day)} · ${name(first)}`),
     )
   );
 }
@@ -258,11 +260,19 @@ function history(title, expenses, vehicles) {
   return expenses.length > 0 && h("section", {}, h("h2", {}, title), expenseList(expenses, vehicles));
 }
 
+// A liter of one fuel says nothing about the price of another.
+function byFuel(fills, vehicles) {
+  return catalog.fuels.map((fuel) => {
+    const users = vehicles.filter((v) => v.fuel === fuel);
+    const own = fills.filter((e) => users.some((v) => v.code === e.vehicle));
+    return own.length > 0 && h("section", {}, h("h2", {}, fuel), usedCard(own, users), literCard(own, users));
+  });
+}
+
 function fuelFigures(expenses, vehicles) {
   const fills = expenses.filter((e) => e.kind === "repostaje");
   return [
-    usedCard(fills, vehicles),
-    literCard(fills),
+    fills.length ? byFuel(fills, vehicles) : usedCard(fills, vehicles),
     chartCard(fills),
     byVehicle(fills, vehicles),
     history("Repostajes", fills, vehicles),

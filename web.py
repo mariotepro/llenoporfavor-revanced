@@ -21,7 +21,7 @@ from reader import Reader
 from store import SESSION_LASTS, Store
 
 # A test checks that compose.yaml installs this same version.
-VERSION = "0.12"
+VERSION = "0.13"
 PORT = 8000
 THREADS = 8
 STATIC_FOLDER = Path(__file__).parent / "static"

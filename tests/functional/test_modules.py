@@ -187,14 +187,23 @@ def test_the_price_of_the_liter(figures):
     old = expense("2026-01-01", 1000, vehicle="car", hundredths=5000)
     fills = [
         expense("2027-01-10", 7474, vehicle="car", hundredths=5230),
-        expense("2027-01-09", 9999, vehicle="bike", hundredths=1000),
+        expense("2027-01-09", 9999, vehicle="bike"),
         expense("2027-01-08", 5000, vehicle="car"),
         expense("2027-01-01", 7000, vehicle="car", hundredths=5000),
     ]
-    prices = [{"day": "2027-01-10", "price": 1429}, {"day": "2027-01-01", "price": 1400}]
+    prices = [
+        {"day": "2027-01-10", "vehicle": "car", "price": 1429},
+        {"day": "2027-01-01", "vehicle": "car", "price": 1400},
+    ]
     assert figures("literPrices", [*fills, old], NOW) == {"last": prices[0], "first": prices[1]}
     assert figures("literPrices", fills[:1], NOW) == {"last": prices[0], "first": None}
     assert figures("literPrices", [], NOW).get("last") is None
+
+
+@pytest.mark.parametrize("hundredths", [822, None])
+def test_the_price_of_the_pump_is_the_exact_one(figures, hundredths):
+    fills = [expense(cents=986, vehicle="car", hundredths=hundredths, price=1199)]
+    assert figures("literPrices", fills, NOW)["last"]["price"] == 1199
 
 
 def fill(km, hundredths, is_full=True, **values):
