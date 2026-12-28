@@ -66,19 +66,12 @@ class Claude:
     """Server that answers like the one of Claude, with what each test wants."""
 
     def __init__(self):
-        self.said, self.stop_reason, self.status, self.asked = (
-            dict(READ),
-            "end_turn",
-            200,
-            [],
-        )
+        self.said, self.stop_reason, self.status, self.asked = dict(READ), "end_turn", 200, []
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self):
-                outer.asked.append(
-                    json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                )
+                outer.asked.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
                 answer = json.dumps(outer.answer()).encode()
                 self.send_response(outer.status)
                 self.send_header("Content-Type", "application/json")
@@ -91,9 +84,7 @@ class Claude:
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.address = f"http://127.0.0.1:{self.server.server_port}"
-        threading.Thread(
-            target=self.server.serve_forever, args=[0.01], daemon=True
-        ).start()
+        threading.Thread(target=self.server.serve_forever, args=[0.01], daemon=True).start()
 
     def answer(self):
         text = self.said if isinstance(self.said, str) else json.dumps(self.said)
@@ -102,10 +93,7 @@ class Claude:
             "type": "message",
             "role": "assistant",
             "model": "fake",
-            "content": [
-                {"type": "thinking", "thinking": "", "signature": "x"},
-                {"type": "text", "text": text},
-            ],
+            "content": [{"type": "thinking", "thinking": "", "signature": "x"}, {"type": "text", "text": text}],
             "stop_reason": self.stop_reason,
             "stop_sequence": None,
             "usage": {"input_tokens": 1, "output_tokens": 1},
@@ -127,40 +115,25 @@ class Browser:
 
     def __init__(self, app, address="127.0.0.1"):
         self.client = app.test_client()
-        self.options = {
-            "base_url": "https://localhost",
-            "environ_base": {"REMOTE_ADDR": address},
-        }
+        self.options = {"base_url": "https://localhost", "environ_base": {"REMOTE_ADDR": address}}
         self.options["headers"] = {"Referer": "https://localhost/"}
 
     def get(self, path):
         return self.client.get(path, follow_redirects=True, **self.options)
 
     def send(self, path, page=None, **fields):
-        found = re.search(
-            r'name="csrf_token" value="([^"]+)"', self.get(page or path).text
-        )
+        found = re.search(r'name="csrf_token" value="([^"]+)"', self.get(page or path).text)
         data = {"csrf_token": found[1] if found else "", **fields}
         return self.client.post(path, data=data, follow_redirects=True, **self.options)
 
     def post(self, path, **options):
         """Send something as the app does."""
-        headers = {
-            **self.options["headers"],
-            "X-CSRFToken": self.get("/sesion").json["token"],
-        }
-        return self.client.post(
-            path,
-            **{**self.options, "headers": headers},
-            follow_redirects=True,
-            **options,
-        )
+        headers = {**self.options["headers"], "X-CSRFToken": self.get("/sesion").json["token"]}
+        return self.client.post(path, **{**self.options, "headers": headers}, follow_redirects=True, **options)
 
     def change(self, *changes, digest=None):
         """Send changes and return the whole answer."""
-        return self.post(
-            "/sincronizar", json={"changes": changes, "digest": digest}
-        ).json
+        return self.post("/sincronizar", json={"changes": changes, "digest": digest}).json
 
     def sign_in(self, name=NAME, password=PASSWORD):
         return self.send("/entrar", name=name, password=password)
@@ -244,14 +217,7 @@ JPEG = b"\xff\xd8\xffphoto"
 
 def changed(kind, code, value, version="one", bases=("",), **more):
     """Change of a phone."""
-    return {
-        "type": kind,
-        "code": code,
-        "value": value,
-        "version": version,
-        "bases": list(bases),
-        **more,
-    }
+    return {"type": kind, "code": code, "value": value, "version": version, "bases": list(bases), **more}
 
 
 @pytest.fixture

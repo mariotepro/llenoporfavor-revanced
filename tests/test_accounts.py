@@ -28,9 +28,7 @@ OTHER_PASSWORD = "cuatro nubes de verano"
 def events(store):
     """Return the recorded accesses."""
     with closing(sqlite3.connect(store.path)) as db:
-        return db.execute(
-            "SELECT event, address, user_id FROM accesses ORDER BY id"
-        ).fetchall()
+        return db.execute("SELECT event, address, user_id FROM accesses ORDER BY id").fetchall()
 
 
 def sign_up(browser, code, name=OTHER, password=OTHER_PASSWORD):
@@ -63,9 +61,7 @@ def test_the_cookie_is_protected(browser, admin):
     page = browser.client.get("/entrar", **browser.options)
     token = re.search(r'value="([^"]+)"', page.text)[1]
     data = {"csrf_token": token, "name": NAME, "password": PASSWORD}
-    cookie = browser.client.post("/entrar", data=data, **browser.options).headers[
-        "Set-Cookie"
-    ]
+    cookie = browser.client.post("/entrar", data=data, **browser.options).headers["Set-Cookie"]
     assert cookie.startswith("__Host-lleno=")
     for part in ("Secure", "HttpOnly", "SameSite=Lax", "Path=/", "Expires="):
         assert part in cookie
@@ -74,15 +70,7 @@ def test_the_cookie_is_protected(browser, admin):
 
 @pytest.mark.parametrize(
     ("name", "password"),
-    [
-        (NAME, "otra"),
-        (NAME, ""),
-        (NAME, "x" * 200),
-        ("nadie", PASSWORD),
-        ("", ""),
-        ("' OR 1=1 --", "x"),
-        ("ñ\0", "\0"),
-    ],
+    [(NAME, "otra"), (NAME, ""), (NAME, "x" * 200), ("nadie", PASSWORD), ("", ""), ("' OR 1=1 --", "x"), ("ñ\0", "\0")],
 )
 def test_wrong_name_or_password(browser, admin, name, password):
     answer = browser.sign_in(name, password)
@@ -93,10 +81,7 @@ def test_wrong_name_or_password(browser, admin, name, password):
 def test_what_was_typed_is_not_recorded(browser, store, admin, caplog):
     browser.sign_in("mi-clave-secreta", "otra-clave")
     browser.sign_in(NAME, "otra-clave")
-    assert events(store) == [
-        ("rejected", "127.0.0.1", None),
-        ("rejected", "127.0.0.1", admin),
-    ]
+    assert events(store) == [("rejected", "127.0.0.1", None), ("rejected", "127.0.0.1", admin)]
     assert "clave" not in caplog.text
 
 
@@ -110,9 +95,7 @@ def test_a_form_without_a_field_is_refused(browser):
 
 
 def test_a_form_from_another_website_does_nothing(browser, admin):
-    answer = browser.client.post(
-        "/entrar", data={"name": NAME, "password": PASSWORD}, **browser.options
-    )
+    answer = browser.client.post("/entrar", data={"name": NAME, "password": PASSWORD}, **browser.options)
     assert answer.status_code == 400
     assert "La página ha caducado" in answer.text
     assert browser.get("/").request.path == "/entrar"
@@ -181,9 +164,7 @@ def test_answers_that_arrive_at_once_do_not_break_the_forms(signed_in):
     signed_in.client.set_cookie("__Host-lleno", cookie, secure=True)
     headers = {**signed_in.options["headers"], "X-CSRFToken": token}
     options = {**signed_in.options, "headers": headers}
-    answer = signed_in.client.post(
-        "/sincronizar", json={"changes": [], "digest": None}, **options
-    )
+    answer = signed_in.client.post("/sincronizar", json={"changes": [], "digest": None}, **options)
     assert answer.status_code == 200
 
 
@@ -193,9 +174,7 @@ def test_sign_in_again_closes_the_previous_session(signed_in, store):
         assert db.execute("SELECT count(*) FROM sessions").fetchone() == (1,)
 
 
-@pytest.mark.parametrize(
-    ("wait", "page"), [(SESSION_UNUSED - 1, "/"), (SESSION_UNUSED, "/entrar")]
-)
+@pytest.mark.parametrize(("wait", "page"), [(SESSION_UNUSED - 1, "/"), (SESSION_UNUSED, "/entrar")])
 def test_an_unused_session_ends(signed_in, clock, wait, page):
     clock.now += wait
     assert signed_in.get("/").request.path == page
@@ -210,9 +189,7 @@ def test_a_session_does_not_last_forever(signed_in, clock):
     assert signed_in.get("/").request.path == "/entrar"
 
 
-@pytest.mark.parametrize(
-    ("wait", "saved"), [(VISIT_INTERVAL - 1, False), (VISIT_INTERVAL, True)]
-)
+@pytest.mark.parametrize(("wait", "saved"), [(VISIT_INTERVAL - 1, False), (VISIT_INTERVAL, True)])
 def test_visits_are_not_written_all_the_time(store, admin, clock, wait, saved):
     token, start = store.open_session(admin), clock.now
     clock.now += wait
@@ -281,9 +258,7 @@ def test_a_temporary_password_has_to_be_changed(browser, store):
     assert browser.get("/").request.path == "/"
 
 
-@pytest.mark.parametrize(
-    ("wait", "status"), [(TEMPORARY_LASTS - 1, 200), (TEMPORARY_LASTS, 401)]
-)
+@pytest.mark.parametrize(("wait", "status"), [(TEMPORARY_LASTS - 1, 200), (TEMPORARY_LASTS, 401)])
 def test_a_temporary_password_ends(browser, store, clock, wait, status):
     store.set_temporary_password(NAME, passwords.hash_password("temporary"))
     clock.now += wait
@@ -303,11 +278,7 @@ def test_invite_and_sign_up(app, signed_in, store):
     code = re.search(r'class="code">([^<]+)<', page)[1]
     guest = Browser(app)
     assert sign_up(guest, f" {code.upper().replace(' ', '-')} ").request.path == "/"
-    assert [event for event, *_ in events(store)] == [
-        "entered",
-        "invited",
-        "registered",
-    ]
+    assert [event for event, *_ in events(store)] == ["entered", "invited", "registered"]
     assert guest.get("/sesion").json["user"]["is_admin"] is False
     assert guest.post("/invitar").status_code == 403
     assert accounts.NOT_INVITED in sign_up(Browser(app), code, name="eva").text
@@ -321,9 +292,7 @@ def test_nobody_signs_up_without_an_invitation(browser, store, admin, code):
     assert events(store) == [("uninvited", "127.0.0.1", None)]
 
 
-@pytest.mark.parametrize(
-    ("wait", "valid"), [(INVITATION_LASTS - 1, True), (INVITATION_LASTS, False)]
-)
+@pytest.mark.parametrize(("wait", "valid"), [(INVITATION_LASTS - 1, True), (INVITATION_LASTS, False)])
 def test_an_invitation_ends(store, clock, wait, valid):
     code = store.invite()
     clock.now += wait
@@ -348,9 +317,7 @@ def test_old_invitations_are_forgotten(store, clock):
         ("luis\n", "corta", "La contraseña es corta"),
     ],
 )
-def test_a_mistake_does_not_spend_the_invitation(
-    browser, store, admin, name, password, problem
-):
+def test_a_mistake_does_not_spend_the_invitation(browser, store, admin, name, password, problem):
     code = store.invite()
     answer = sign_up(browser, code, name, password)
     assert answer.status_code == 422
@@ -386,21 +353,8 @@ def test_the_database_has_no_secrets(store, admin):
 def test_the_privacy_page_names_all_that_is_stored(app, store):
     """If this fails, update privacy.html and then this list."""
     with closing(sqlite3.connect(store.path)) as db:
-        tables = {
-            name
-            for (name,) in db.execute(
-                "SELECT name FROM sqlite_master WHERE type = 'table'"
-            )
-        }
-    assert tables == {
-        "users",
-        "sessions",
-        "invitations",
-        "accesses",
-        "vehicles",
-        "expenses",
-        "photos",
-    }
+        tables = {name for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    assert tables == {"users", "sessions", "invitations", "accesses", "vehicles", "expenses", "photos"}
 
 
 def test_asking_only_for_the_headers_sends_no_form(client):

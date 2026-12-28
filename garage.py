@@ -85,10 +85,7 @@ FIND = {
     "expense": "SELECT expenses.id, expenses.version FROM expenses JOIN vehicles ON vehicles.id = vehicle_id "
     "WHERE user_id = ? AND form_id = ?",
 }
-DELETE = {
-    "vehicle": "DELETE FROM vehicles WHERE id = ?",
-    "expense": "DELETE FROM expenses WHERE id = ?",
-}
+DELETE = {"vehicle": "DELETE FROM vehicles WHERE id = ?", "expense": "DELETE FROM expenses WHERE id = ?"}
 ADD = {
     "vehicle": """
 INSERT INTO vehicles (
@@ -147,10 +144,7 @@ class Garage:
         with self.connect() as db:
             db.executescript(SCHEMA)
             for table, columns in NEW_COLUMNS.items():
-                known = {
-                    column["name"]
-                    for column in db.execute(f"PRAGMA table_info({table})")
-                }
+                known = {column["name"] for column in db.execute(f"PRAGMA table_info({table})")}
                 for name, kind in columns.items():
                     if name not in known:
                         db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
@@ -164,16 +158,9 @@ class Garage:
             vehicles = db.execute(VEHICLES, (user_id,)).fetchall()
             expenses = db.execute(EXPENSES, (user_id,)).fetchall()
         return {
-            "vehicles": [
-                {**row, "parts": json.loads(row["parts"])} for row in vehicles
-            ],
+            "vehicles": [{**row, "parts": json.loads(row["parts"])} for row in vehicles],
             "expenses": [
-                {
-                    **row,
-                    "is_full": bool(row["is_full"]),
-                    "photos": json.loads(row["photos"]),
-                }
-                for row in expenses
+                {**row, "is_full": bool(row["is_full"]), "photos": json.loads(row["photos"])} for row in expenses
             ],
         }
 
@@ -182,8 +169,7 @@ class Garage:
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             count = db.execute(
-                "SELECT count(*) FROM photos WHERE user_id = ? AND code != ?",
-                (user_id, code),
+                "SELECT count(*) FROM photos WHERE user_id = ? AND code != ?", (user_id, code)
             ).fetchone()[0]
             if count >= MAX_PHOTOS_OF_USER:
                 return False
@@ -196,10 +182,7 @@ class Garage:
     def photo(self, user_id: int, code: str) -> bytes | None:
         """Return a photo of a user."""
         with self.connect() as db:
-            found = db.execute(
-                "SELECT data FROM photos WHERE user_id = ? AND code = ?",
-                (user_id, code),
-            ).fetchone()
+            found = db.execute("SELECT data FROM photos WHERE user_id = ? AND code = ?", (user_id, code)).fetchone()
         return found["data"] if found else None
 
     def apply(self, user_id: int, change: dict) -> bool:
@@ -226,12 +209,7 @@ def save(db: sqlite3.Connection, user_id: int, change: dict) -> bool:
         return False
     if value is None:
         return delete(db, kind, dict(current), change)
-    row = {
-        **value,
-        "user_id": user_id,
-        "code": change["code"],
-        "version": change["version"],
-    }
+    row = {**value, "user_id": user_id, "code": change["code"], "version": change["version"]}
     if kind == "vehicle":
         row["parts"] = json.dumps(value["parts"])
         row.setdefault("bought_on", current["bought_on"] if current else None)

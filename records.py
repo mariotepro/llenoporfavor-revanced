@@ -59,9 +59,7 @@ def whole(value: dict, field: str) -> int | None:
     """Return a whole number, or None if it is empty."""
     found = value.get(field)
     # True is a number for Python.
-    if found is not None and (
-        type(found) is not int or not 0 <= found <= LIMITS[field]
-    ):
+    if found is not None and (type(found) is not int or not 0 <= found <= LIMITS[field]):
         raise Wrong(field)
     return found
 

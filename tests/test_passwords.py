@@ -35,10 +35,7 @@ def test_rules(password, problem, monkeypatch):
 
 def test_the_list_of_common_passwords_can_be_compared():
     assert len(passwords.COMMON) > 10_000
-    assert all(
-        word == word.lower() and len(word) >= passwords.MIN_LENGTH
-        for word in passwords.COMMON
-    )
+    assert all(word == word.lower() and len(word) >= passwords.MIN_LENGTH for word in passwords.COMMON)
 
 
 def test_the_accents_of_every_device_are_the_same():
@@ -53,18 +50,14 @@ def run(monkeypatch, path, *arguments):
     runpy.run_path(str(FILE), run_name="__main__")
 
 
-def test_the_command_creates_an_admin_and_changes_the_password(
-    monkeypatch, tmp_path, capsys
-):
+def test_the_command_creates_an_admin_and_changes_the_password(monkeypatch, tmp_path, capsys):
     path = tmp_path / "lleno.db"
     for title in ("Administrador nuevo: ana", "Contraseña cambiada: ana"):
         run(monkeypatch, path, "ana")
         first, second, _ = capsys.readouterr().out.splitlines()
         user = Store(str(path)).user("ana")
         assert first == title
-        assert passwords.is_right(
-            second.removeprefix("Contraseña temporal: "), user["password_hash"]
-        )
+        assert passwords.is_right(second.removeprefix("Contraseña temporal: "), user["password_hash"])
         assert user["is_admin"]
 
 

@@ -2,41 +2,14 @@
 
 from ipaddress import ip_address, ip_network
 
-from flask import (
-    Blueprint,
-    abort,
-    current_app,
-    g,
-    make_response,
-    redirect,
-    render_template,
-    request,
-    session,
-    url_for,
-)
+from flask import Blueprint, abort, current_app, g, make_response, redirect, render_template, request, session, url_for
 from flask_wtf.csrf import generate_csrf
 from werkzeug.wrappers import Response
 
 from limits import WINDOW_MINUTES, Limiter
 from pages import APP, FOR_THE_APP
-from passwords import (
-    MAX_LENGTH,
-    MIN_LENGTH,
-    NAME,
-    NAME_ADVICE,
-    hash_password,
-    is_right,
-    problem_with,
-)
-from store import (
-    ACCESS_KEPT,
-    DAY,
-    INVITATION_LASTS,
-    SESSION_UNUSED,
-    NameTaken,
-    Store,
-    UnknownInvitation,
-)
+from passwords import MAX_LENGTH, MIN_LENGTH, NAME, NAME_ADVICE, hash_password, is_right, problem_with
+from store import ACCESS_KEPT, DAY, INVITATION_LASTS, SESSION_UNUSED, NameTaken, Store, UnknownInvitation
 
 # In the last minutes.
 MAX_TRIES = 10
@@ -48,24 +21,14 @@ SIGN_UP_PAGE = "sign_up.html"
 PASSWORD_PAGE = "password.html"
 HOME = "pages.home"
 SIGN_IN = "accounts.sign_in"
-PUBLIC = (
-    "static",
-    "manifest",
-    "worker",
-    APP,
-    SIGN_IN,
-    "accounts.sign_up",
-    "accounts.privacy",
-)
+PUBLIC = ("static", "manifest", "worker", APP, SIGN_IN, "accounts.sign_up", "accounts.privacy")
 CHANGE_PASSWORD = "accounts.change_password"
 ALLOWED_WITH_TEMPORARY = (*PUBLIC, CHANGE_PASSWORD, "accounts.sign_out")
 WRONG = "El nombre o la contraseña no son correctos. Revísalos y vuelve a probar."
 WRONG_CURRENT = "Tu contraseña actual no es esa. Escríbela otra vez."
 SAME = "La contraseña nueva es igual que la actual. Elige otra."
 EXPIRED = "Tu contraseña temporal ha caducado. Pide otra a quien te la dio."
-TOO_MANY = (
-    f"Ha habido demasiados intentos. Espera {WINDOW_MINUTES} minutos y vuelve a probar."
-)
+TOO_MANY = f"Ha habido demasiados intentos. Espera {WINDOW_MINUTES} minutos y vuelve a probar."
 NOT_INVITED = "Esa invitación no vale: está mal escrita, ya se ha usado o ha caducado. Revísala o pide otra."
 TAKEN = "Ya hay alguien con ese nombre. Elige otro."
 
@@ -80,9 +43,7 @@ def store() -> Store:
 @accounts.record_once
 def prepare(state) -> None:
     """Give each app its own limits."""
-    state.app.config.update(
-        TRIES=Limiter(MAX_TRIES), TRIES_BY_ADDRESS=Limiter(MAX_TRIES_BY_ADDRESS)
-    )
+    state.app.config.update(TRIES=Limiter(MAX_TRIES), TRIES_BY_ADDRESS=Limiter(MAX_TRIES_BY_ADDRESS))
 
 
 @accounts.before_app_request
@@ -138,9 +99,7 @@ def may_try(name: str | None = None) -> bool:
     # Without the address of the person, everyone would share the limit of the proxy, so it does not count.
     if address and address.is_global:
         # Whoever has an IPv6 address has at least all those of its network.
-        network = ip_network(
-            (address, 64 if address.version == 6 else 32), strict=False
-        )
+        network = ip_network((address, 64 if address.version == 6 else 32), strict=False)
         if not config["TRIES_BY_ADDRESS"].allow(str(network)):
             return False
     return name is None or config["TRIES"].allow(name)
@@ -148,9 +107,7 @@ def may_try(name: str | None = None) -> bool:
 
 def refuse(page: str, problem: str, status: int = 422) -> tuple[str, int]:
     """Show the form again with what is wrong. The passwords are never sent back."""
-    return render_template(
-        page, problem=problem, name=request.form.get("name", "")
-    ), status
+    return render_template(page, problem=problem, name=request.form.get("name", "")), status
 
 
 def typed_name() -> str:
@@ -192,9 +149,7 @@ def sign_in() -> Response | str | tuple[str, int]:
 
 def has_expired(user: dict) -> bool:
     """Tell whether the user did not change the temporary password in time."""
-    return (
-        user["temporary_until"] is not None and user["temporary_until"] <= store().now()
-    )
+    return user["temporary_until"] is not None and user["temporary_until"] <= store().now()
 
 
 @accounts.post("/salir")
@@ -259,10 +214,7 @@ def invite() -> str:
         abort(403)
     code = store().invite()
     record("invited", g.user["id"])
-    return render_template(
-        "invitation.html",
-        code=" ".join(code[i : i + 4] for i in range(0, len(code), 4)),
-    )
+    return render_template("invitation.html", code=" ".join(code[i : i + 4] for i in range(0, len(code), 4)))
 
 
 @accounts.get("/privacidad")
