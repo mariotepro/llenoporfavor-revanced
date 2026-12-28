@@ -1432,6 +1432,28 @@ def test_the_bar_stays_in_place_when_scrolling(phone):
     assert main.evaluate("(main) => main.scrollTop") == 0
 
 
+def test_paperwork_and_the_road_have_their_own_figures(phone):
+    paid = (("Seguro", "300"), ("ITV", "45"), ("Impuesto", "60"), ("Compra", "20"), ("Peaje", "7"), ("Parking", "3"))
+    for kind, amount in (*paid, ("Multa", "100"), ("Otro", "9")):
+        phone.goto("/apuntar")
+        phone.get_by_role("link", name="Passat").click()
+        phone.get_by_role("link", name=kind, exact=True).click()
+        phone.get_by_label("Importe en €").fill(amount)
+        if kind == "Otro":
+            phone.get_by_label("Qué es").fill("Lavado")
+        phone.get_by_role("button", name="Guardar gasto").click()
+        expect(phone.get_by_role("status")).to_contain_text("Gasto guardado.")
+    phone.goto("/estadisticas")
+    tabs = phone.locator(".tabs a")
+    expect(tabs).to_have_text(["Combustible", "Mantenimiento", "Papeles", "En ruta"])
+    for name, total, count in (("Papeles", "425,00", 4), ("En ruta", "119,00", 4), ("Mantenimiento", "0,00", 0)):
+        tabs.filter(has_text=name).click()
+        expect(tabs.filter(has_text=name)).to_have_attribute("aria-current", "true")
+        expect(phone.locator(".big").first).to_have_text(re.compile(rf"^{total}\s€"))
+        expect(phone.locator("main .entry")).to_have_count(count)
+        assert phone.evaluate("document.documentElement.scrollWidth") == 320
+
+
 def test_what_ends_soon_goes_first(phone):
     phone.goto("/vehiculos")
     phone.get_by_role("link", name="Passat").click()

@@ -539,5 +539,5 @@ def test_only_the_plates_with_a_known_shape_have_the_blue_band(page, text, drawn
 
 
 def test_every_kind_can_be_chosen(page):
-    chosen = page.evaluate("async () => Object.values((await import('/static/editors.js')).KIND_GROUPS).flat()")
+    chosen = page.evaluate("async () => Object.values((await import('/static/catalog.js')).KIND_GROUPS).flat()")
     assert sorted([*chosen, "repostaje"]) == sorted(records.KINDS)

@@ -1,6 +1,6 @@
 // Screens where something is written: the forms of the expenses, and the photos.
 
-import { catalog, groupOf, nameOf } from "./catalog.js";
+import { catalog, groupOf, KIND_GROUPS, nameOf } from "./catalog.js";
 import { isBefore, newCode, NOTHING } from "./copy.js";
 import { arrow, h, icon, spoken } from "./dom.js";
 import { dayBefore, show, showDay, showLongDay, today } from "./figures.js";
@@ -26,14 +26,8 @@ const DUE_FIELDS = { seguro: "insurance_due", itv: "inspection_due" };
 const choices = (pairs, chosen) =>
   pairs.map(([value, name]) => h("option", { value, selected: value === chosen }, name));
 
-// The kinds of expense, in the order and the groups in which they are chosen.
+// It is chosen more than the rest, so it goes first and apart.
 const USUAL = "repostaje";
-export const KIND_GROUPS = {
-  "En ruta": ["parking", "peaje", "multa"],
-  Taller: ["mantenimiento", "reparacion", "neumaticos", "revision"],
-  Papeles: ["seguro", "itv", "impuesto"],
-  "Lo demás": ["compra", "otro"],
-};
 
 /* Expenses */
 
