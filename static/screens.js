@@ -1,6 +1,6 @@
 // Screens that show what is saved. Each one returns its title, what it contains and how to leave it.
 
-import { catalog, groupOf, nameOf } from "./catalog.js";
+import { catalog, groupOf, KIND_GROUPS, nameOf } from "./catalog.js";
 import { inServer } from "./copy.js";
 import { arrow, h, icon, spoken } from "./dom.js";
 import {
@@ -18,7 +18,6 @@ import {
   today,
   total,
   versusLastMonth,
-  YEAR_DAYS,
 } from "./figures.js";
 import { changeInspection, changeInsurance, changeNotes, changePart } from "./garage.js";
 import {
@@ -41,7 +40,7 @@ import {
 
 const SHOWN_AT_START = 3;
 const SHOWN_DUES = 3;
-const TOPICS = { combustible: "Combustible", mantenimiento: "Mantenimiento", seguro: "Seguro" };
+const TOPICS = { combustible: "Combustible", mantenimiento: "Mantenimiento", papeles: "Papeles", ruta: "En ruta" };
 const NO_EXPENSES = "Todavía no hay ninguno. Pulsa «Apuntar» para añadir el primero.";
 
 const card = (...children) => h("div.card", {}, children);
@@ -235,15 +234,17 @@ function literTitle(change) {
   return `El litro ha ${change > 0 ? "subido" : "bajado"} ${cents} ${cents === 1 ? "céntimo" : "céntimos"}`;
 }
 
-function literCard(fills) {
+function literCard(fills, vehicles) {
   const { last, first } = literPrices(fills);
   const price = (one) => `${show(one.price, 3)}\u00a0€`;
+  const name = (one) => vehicles.find((v) => v.code === one.vehicle).name;
   return (
     last &&
     card(
       h("h2", {}, first ? literTitle(last.price - first.price) : "El último litro costó"),
       big(price(last)),
-      first && h("p", {}, `El ${showDay(first.day)} costaba ${price(first)}`),
+      h("p", {}, `${showDay(last.day)} · ${name(last)}`),
+      first && h("p", {}, `Antes costaba ${price(first)}: ${showDay(first.day)} · ${name(first)}`),
     )
   );
 }
@@ -258,47 +259,51 @@ function history(title, expenses, vehicles) {
   return expenses.length > 0 && h("section", {}, h("h2", {}, title), expenseList(expenses, vehicles));
 }
 
+// A liter of one fuel says nothing about the price of another.
+function byFuel(fills, vehicles) {
+  return catalog.fuels.map((fuel) => {
+    const users = vehicles.filter((v) => v.fuel === fuel);
+    const own = fills.filter((e) => users.some((v) => v.code === e.vehicle));
+    return own.length > 0 && h("section", {}, h("h2", {}, fuel), usedCard(own, users), literCard(own, users));
+  });
+}
+
 function fuelFigures(expenses, vehicles) {
   const fills = expenses.filter((e) => e.kind === "repostaje");
   return [
-    usedCard(fills, vehicles),
-    literCard(fills),
+    fills.length ? byFuel(fills, vehicles) : usedCard(fills, vehicles),
     chartCard(fills),
     byVehicle(fills, vehicles),
     history("Repostajes", fills, vehicles),
   ];
 }
 
-function workFigures(expenses, vehicles) {
-  const work = upkeep(expenses);
-  const sums = addUp(work, "kind");
+function groupFigures(expenses, vehicles, title = "Gastos") {
+  const sums = addUp(expenses, "kind");
   return [
-    card(h("p", {}, "En total"), big(euros(total(work)))),
-    chartCard(work),
+    card(h("p", {}, "En total"), big(euros(total(expenses)))),
+    chartCard(expenses),
     sums.length > 0 && card(h("h2", {}, "Por tipo"), bars(sums, nameOf)),
-    byVehicle(work, vehicles),
-    history("Historial", work, vehicles),
+    byVehicle(expenses, vehicles),
+    history(title, expenses, vehicles),
   ];
 }
 
-function insuranceFigures(expenses, vehicles) {
-  const receipts = expenses.filter((e) => e.kind === "seguro");
-  const lastYear = receipts.filter((e) => daysLeft(e.day) > -YEAR_DAYS);
-  return [
-    card(h("p", {}, "Últimos 12 meses"), big(euros(total(lastYear)))),
-    byVehicle(receipts, vehicles),
-    history("Recibos", receipts, vehicles),
-  ];
-}
+const only = (expenses, kinds) => expenses.filter((e) => kinds.includes(e.kind));
 
-const FIGURES = { combustible: fuelFigures, mantenimiento: workFigures, seguro: insuranceFigures };
+const FIGURES = {
+  combustible: fuelFigures,
+  mantenimiento: (expenses, vehicles) => groupFigures(upkeep(expenses), vehicles, "Historial"),
+  papeles: (expenses, vehicles) => groupFigures(only(expenses, KIND_GROUPS.Papeles), vehicles),
+  ruta: (expenses, vehicles) => groupFigures(only(expenses, KIND_GROUPS["En ruta"]), vehicles),
+};
 
 export function statistics({ vehicles, expenses: all, query }) {
   const on = switchedOn(vehicles, query);
   const topic = Object.hasOwn(TOPICS, query.get("ver") ?? "") ? query.get("ver") : "combustible";
-  const only = on.size < vehicles.length ? [...on] : [];
+  const codes = on.size < vehicles.length ? [...on] : [];
   const tabs = Object.entries(TOPICS).map(([key, name]) => {
-    const href = address("/estadisticas", only, { ver: key });
+    const href = address("/estadisticas", codes, { ver: key });
     return h("a", { href, "aria-current": key === topic && "true", "data-replace": true }, name);
   });
   return {

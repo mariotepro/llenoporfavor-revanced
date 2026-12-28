@@ -1,6 +1,6 @@
 // Screens where something is written: the forms of the expenses, and the photos.
 
-import { catalog, groupOf, nameOf } from "./catalog.js";
+import { catalog, groupOf, KIND_GROUPS, nameOf } from "./catalog.js";
 import { isBefore, newCode, NOTHING } from "./copy.js";
 import { arrow, h, icon, spoken } from "./dom.js";
 import { dayBefore, show, showDay, showLongDay, today } from "./figures.js";
@@ -26,14 +26,8 @@ const DUE_FIELDS = { seguro: "insurance_due", itv: "inspection_due" };
 const choices = (pairs, chosen) =>
   pairs.map(([value, name]) => h("option", { value, selected: value === chosen }, name));
 
-// The kinds of expense, in the order and the groups in which they are chosen.
+// It is chosen more than the rest, so it goes first and apart.
 const USUAL = "repostaje";
-export const KIND_GROUPS = {
-  "En ruta": ["parking", "peaje", "multa"],
-  Taller: ["mantenimiento", "reparacion", "neumaticos", "revision"],
-  Papeles: ["seguro", "itv", "impuesto"],
-  "Lo demás": ["compra", "otro"],
-};
 
 /* Expenses */
 
@@ -45,8 +39,9 @@ const FIELDS = {
   unnamed: ["amount", "day", "work", "km", "place", "note"],
 };
 const PLAIN = ["units", "price", "due", "km", "place"];
-// The odometer is only asked at once when it is useful for the history or for the consumption.
-const secondOf = (kind) => (["fuel", "upkeep"].includes(groupOf(kind)) ? ["place", "note"] : ["km", "place", "note"]);
+// What is not asked at once. The odometer is, when it is useful for the history or for the consumption.
+const SECOND = { fuel: ["price", "place", "note"], upkeep: ["place", "note"] };
+const SECOND_TITLES = { fuel: "Precio del litro, sitio, nota y fotos", upkeep: "Sitio, nota y fotos" };
 
 function amountField(value, isUpkeep) {
   return h(
@@ -165,11 +160,10 @@ function expenseFields({ look, changeKind, attached, ...given }) {
   const all = FIELDS[groupOf(kind)];
   const full = groupOf(kind) === "fuel" && fullField(fields.is_full);
   if (!look) {
-    const second = secondOf(kind);
-    const title = second.includes("km") ? "Kilómetros, sitio, nota y fotos" : "Sitio, nota y fotos";
+    const second = SECOND[groupOf(kind)] ?? ["km", "place", "note"];
+    const title = SECOND_TITLES[groupOf(kind)] ?? "Kilómetros, sitio, nota y fotos";
     return [
-      // What each liter costs is worked out.
-      draw(all.filter((name) => !second.includes(name) && name !== "price")),
+      draw(all.filter((name) => !second.includes(name))),
       full && h("p.liter", { "aria-live": "polite" }),
       full,
       h("details.more", {}, h("summary.button.secondary", {}, title), h("div.fields", {}, draw(second), attached)),

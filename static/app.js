@@ -244,11 +244,11 @@ function screenOf({ pathname, searchParams }) {
   return screen({ ...view(copy), copy, drafts, params, query: searchParams, actions }) ?? missing();
 }
 
-function draw() {
+function draw(isNew = false) {
   const screen = screenOf(new URL(location.href));
   if (screen.goTo) {
     history.replaceState(null, "", screen.goTo);
-    draw();
+    draw(isNew);
     return;
   }
   isForm = Boolean(screen.isForm);
@@ -256,16 +256,19 @@ function draw() {
   hasChanges = false;
   document.title = screen.title;
   const page = screen.section ? sectionPage(screen) : sheetPage(screen);
+  const height = root.querySelector("main").scrollTop;
   root.replaceChildren(...page.filter(Boolean));
+  // What arrives from the server does not lose the place of whoever is reading.
+  root.querySelector("main").scrollTop = isNew ? 0 : height;
 }
 
 function show() {
   hideNotice();
   if (document.startViewTransition) {
     // Another one that starts before this one ends takes its place, and the screen is drawn anyway.
-    document.startViewTransition(draw).ready.catch((error) => console.debug("Without animation", error));
+    document.startViewTransition(() => draw(true)).ready.catch((error) => console.debug("Without animation", error));
   } else {
-    draw();
+    draw(true);
   }
 }
 

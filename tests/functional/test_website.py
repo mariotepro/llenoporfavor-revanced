@@ -1344,10 +1344,10 @@ def test_the_field_that_is_wrong_says_what_to_do(phone):
     expect(phone.get_by_role("status")).to_contain_text("Gasto guardado.")
 
 
-def fill_tank(page, amount, units, km, day):
+def fill_tank(page, amount, units, km, day, vehicle="Passat"):
     """Add a tank that was filled."""
     page.goto("/apuntar")
-    page.get_by_role("link", name="Passat").click()
+    page.get_by_role("link", name=vehicle).click()
     page.get_by_role("link", name="Repostaje").click()
     page.get_by_label("Importe en €").fill(amount)
     page.get_by_label("Fecha").fill(day.isoformat())
@@ -1373,6 +1373,85 @@ def test_the_figures_say_what_has_changed(phone):
         phone.get_by_text("Borrar gasto").first.click()
         phone.get_by_role("button", name="Sí, borrar").click()
         expect(phone.get_by_role("status")).to_contain_text("Gasto borrado.")
+
+
+def test_the_price_of_the_pump_is_shown_as_it_was(phone):
+    phone.goto("/apuntar")
+    phone.get_by_role("link", name="Passat").click()
+    phone.get_by_role("link", name="Repostaje").click()
+    phone.get_by_label("Importe en €").fill("9,86")
+    phone.get_by_label("Litros").fill("8,22")
+    phone.get_by_text("Precio del litro, sitio").click()
+    phone.get_by_label("€ por litro").fill("1,199")
+    phone.get_by_role("button", name="Guardar gasto").click()
+    expect(phone.get_by_role("status")).to_contain_text("Gasto guardado.")
+    phone.goto("/estadisticas")
+    expect(phone.locator(".big").first).to_have_text(re.compile(r"1,199\s€"))
+
+
+def test_each_fuel_has_its_own_price(phone):
+    today = figures.today()
+    phone.goto("/vehiculos/nuevo")
+    phone.get_by_label("Nombre").fill("Scooter")
+    phone.get_by_role("radio", name="Diésel").check()
+    phone.get_by_role("button", name="Guardar vehículo").click()
+    expect(phone.get_by_role("status")).to_contain_text("Vehículo guardado.")
+    fill_tank(phone, "80", "50", "1000", today - timedelta(days=1))
+    fill_tank(phone, "12", "10", "500", today, "Scooter")
+    phone.goto("/estadisticas")
+    for fuel, price, vehicle in (("Gasolina", "1,600", "Passat"), ("Diésel", "1,200", "Scooter")):
+        section = phone.locator("section", has=phone.get_by_role("heading", name=fuel, exact=True))
+        expect(section.locator(".big")).to_have_text(re.compile(rf"{price}\s€"))
+        expect(section).to_contain_text(vehicle)
+    expect(phone.get_by_role("heading", name="El litro ha")).to_have_count(0)
+
+
+def test_the_bar_stays_in_place_when_scrolling(phone):
+    for day in range(1, 9):
+        fill_tank(phone, "70", "50", str(1000 * day), figures.today() - timedelta(days=9 - day))
+    phone.goto("/estadisticas")
+    bar = phone.get_by_role("navigation", name="Secciones")
+    main = phone.locator("main")
+    before = bar.bounding_box()
+    assert before["y"] + before["height"] == 640
+    main.evaluate("(main) => main.scrollTo(0, main.scrollHeight)")
+    assert main.evaluate("(main) => main.scrollTop") > 0
+    # The page itself does not move, which is what used to take the bar with it.
+    phone.evaluate("scrollTo(0, 500)")
+    assert phone.evaluate("scrollY") == 0
+    assert bar.bounding_box() == before
+    last = phone.locator("main .entry").last.bounding_box()
+    assert last["y"] + last["height"] <= before["y"]
+    # What arrives from the server does not move whoever is reading, and another screen starts at the top.
+    height = main.evaluate("(main) => main.scrollTop")
+    phone.evaluate("dispatchEvent(new Event('offline'))")
+    expect(phone.get_by_role("button", name="Sin cobertura")).to_be_attached()
+    assert main.evaluate("(main) => main.scrollTop") == height
+    phone.get_by_role("link", name="Gastos").click()
+    expect(phone.get_by_role("heading", name="Gastos", level=1)).to_be_visible()
+    assert main.evaluate("(main) => main.scrollTop") == 0
+
+
+def test_paperwork_and_the_road_have_their_own_figures(phone):
+    paid = (("Seguro", "300"), ("ITV", "45"), ("Impuesto", "60"), ("Compra", "20"), ("Peaje", "7"), ("Parking", "3"))
+    for kind, amount in (*paid, ("Multa", "100"), ("Otro", "9")):
+        phone.goto("/apuntar")
+        phone.get_by_role("link", name="Passat").click()
+        phone.get_by_role("link", name=kind, exact=True).click()
+        phone.get_by_label("Importe en €").fill(amount)
+        if kind == "Otro":
+            phone.get_by_label("Qué es").fill("Lavado")
+        phone.get_by_role("button", name="Guardar gasto").click()
+        expect(phone.get_by_role("status")).to_contain_text("Gasto guardado.")
+    phone.goto("/estadisticas")
+    tabs = phone.locator(".tabs a")
+    expect(tabs).to_have_text(["Combustible", "Mantenimiento", "Papeles", "En ruta"])
+    for name, total, count in (("Papeles", "425,00", 4), ("En ruta", "119,00", 4), ("Mantenimiento", "0,00", 0)):
+        tabs.filter(has_text=name).click()
+        expect(tabs.filter(has_text=name)).to_have_attribute("aria-current", "true")
+        expect(phone.locator(".big").first).to_have_text(re.compile(rf"^{total}\s€"))
+        expect(phone.locator("main .entry")).to_have_count(count)
+        assert phone.evaluate("document.documentElement.scrollWidth") == 320
 
 
 def test_what_ends_soon_goes_first(phone):
