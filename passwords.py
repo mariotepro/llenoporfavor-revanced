@@ -20,7 +20,9 @@ MAX_LENGTH = 128
 NAME = re.compile(r"[a-z0-9._-]{3,30}")
 NAME_ADVICE = "El nombre lleva entre 3 y 30 letras sin tilde, números, puntos o guiones, y ningún espacio."
 # Those with at least the minimum length of the million most used, from SecLists (MIT license).
-COMMON = frozenset((Path(__file__).parent / "common_passwords.txt").read_text().splitlines())
+COMMON = frozenset(
+    (Path(__file__).parent / "common_passwords.txt").read_text().splitlines()
+)
 # Argon2id with the settings that OWASP recommends. More memory would let a few sign-ins fill a small server.
 HASHER = PasswordHasher(time_cost=2, memory_cost=19 * 1024, parallelism=1)
 
@@ -56,8 +58,14 @@ def problem_with(password: str, name: str) -> str | None:
     if len(plain) < MIN_LENGTH:
         return f"La contraseña es corta. Usa {MIN_LENGTH} caracteres o más, por ejemplo cuatro palabras."
     if len(password) > MAX_LENGTH or len(plain) > MAX_LENGTH:
-        return f"La contraseña es demasiado larga. Usa {MAX_LENGTH} caracteres como mucho."
-    if plain.lower() in COMMON or name in plain.lower() or len(set(plain)) < MIN_LENGTH // 3:
+        return (
+            f"La contraseña es demasiado larga. Usa {MAX_LENGTH} caracteres como mucho."
+        )
+    if (
+        plain.lower() in COMMON
+        or name in plain.lower()
+        or len(set(plain)) < MIN_LENGTH // 3
+    ):
         return "Esa contraseña es fácil de adivinar. Elige otra que no lleve tu nombre."
     return None
 
@@ -68,7 +76,9 @@ def main() -> None:
     if not NAME.fullmatch(name):
         sys.exit(f"Escribe un nombre de usuario. {NAME_ADVICE}")
     password = secrets.token_urlsafe(16)
-    is_new = Store(os.environ["LLENO_DB"]).set_temporary_password(name, hash_password(password))
+    is_new = Store(os.environ["LLENO_DB"]).set_temporary_password(
+        name, hash_password(password)
+    )
     print("Administrador nuevo:" if is_new else "Contraseña cambiada:", name)
     print("Contraseña temporal:", password)
     print(f"Caduca en {TEMPORARY_LASTS // DAY} días. La app pide cambiarla al entrar.")

@@ -21,7 +21,9 @@ def read(signed_in):
 
     def send(*photos, browser=signed_in, **fields):
         files = [(io.BytesIO(photo), "foto.jpg") for photo in photos]
-        return browser.post("/leer", data={"photos": files, "fuel": "Diésel", "km": "213000", **fields})
+        return browser.post(
+            "/leer", data={"photos": files, "fuel": "Diésel", "km": "213000", **fields}
+        )
 
     return send
 
@@ -32,7 +34,9 @@ def test_what_claude_reads_is_returned_and_not_saved(read, claude, garage, admin
     assert answer.json == {"values": {**READ, "km": "213.716"}}
     assert garage.everything(admin)["expenses"] == []
     [asked] = claude.asked
-    images = [part for part in asked["messages"][0]["content"] if part["type"] == "image"]
+    images = [
+        part for part in asked["messages"][0]["content"] if part["type"] == "image"
+    ]
     assert len(images) == 2
     assert asked["model"] == reader.MODEL
     known = asked["messages"][0]["content"][-1]["text"]
@@ -80,7 +84,9 @@ def test_what_is_not_in_the_photo_is_empty(read, claude):
         ("", "", "", ["work"]),
     ],
 )
-def test_the_work_of_an_invoice_is_never_forgotten(read, claude, work, note, expected, doubtful):
+def test_the_work_of_an_invoice_is_never_forgotten(
+    read, claude, work, note, expected, doubtful
+):
     claude.said.update(kind="neumaticos", work=work, note=note)
     values = read(PHOTO).json["values"]
     assert (values["work"], values["doubtful"]) == (expected, doubtful)
@@ -98,7 +104,9 @@ def test_long_texts_are_cut(read, claude):
     assert values["place"] == "x" * records.LIMITS["short"]
 
 
-@pytest.mark.parametrize("said", ["not json", "[]", '{"kind": "avión"}', '{"kind": ["repostaje"]}'])
+@pytest.mark.parametrize(
+    "said", ["not json", "[]", '{"kind": "avión"}', '{"kind": ["repostaje"]}']
+)
 def test_an_answer_that_does_not_follow_the_schema(read, claude, said):
     claude.said = said
     assert read(PHOTO).json == {"problem": pages.NOT_READ}
@@ -110,7 +118,9 @@ def test_strange_doubts_are_ignored(read, claude, doubtful):
     assert read(PHOTO).json["values"]["doubtful"] == []
 
 
-@pytest.mark.parametrize("reason", ["refusal", "max_tokens", "schema_enforcement_failed"])
+@pytest.mark.parametrize(
+    "reason", ["refusal", "max_tokens", "schema_enforcement_failed"]
+)
 def test_claude_stops_before_the_end(read, claude, reason):
     claude.stop_reason = reason
     assert read(PHOTO).json == {"problem": pages.NOT_READ}
@@ -124,7 +134,9 @@ def test_claude_does_not_work(read, claude, status, caplog):
     assert "fake key" not in caplog.text
 
 
-@pytest.mark.parametrize("photos", [[], [b"<svg>"], [PHOTO, b"GIF89a"], [PHOTO] * (reader.MAX_PHOTOS + 1)])
+@pytest.mark.parametrize(
+    "photos", [[], [b"<svg>"], [PHOTO, b"GIF89a"], [PHOTO] * (reader.MAX_PHOTOS + 1)]
+)
 def test_only_a_few_photos_are_sent(read, claude, photos):
     assert read(*photos).json == {"problem": pages.NOT_PHOTOS}
     assert claude.asked == []
@@ -142,7 +154,10 @@ def test_the_photos_may_be_bigger_than_the_rest(read, signed_in):
     big = PHOTO + b"0" * 2 * web.MAX_BODY_BYTES
     assert "values" in read(big).json
     assert read(PHOTO + b"0" * web.MAX_PHOTOS_BYTES).status_code == 413
-    assert signed_in.post("/invitar", data={"x": "0" * 2 * web.MAX_BODY_BYTES}).status_code == 413
+    assert (
+        signed_in.post("/invitar", data={"x": "0" * 2 * web.MAX_BODY_BYTES}).status_code
+        == 413
+    )
 
 
 def test_without_a_key_nothing_is_read(store, admin, claude, read):
@@ -150,6 +165,11 @@ def test_without_a_key_nothing_is_read(store, admin, claude, read):
     browser.sign_in()
     assert '"reads": false' in browser.get("/").text
     assert "Anthropic" not in browser.get("/privacidad").text
-    assert "Anthropic" in Browser(web.create_app(store, "x", reader.Reader("x"))).get("/privacidad").text
+    assert (
+        "Anthropic"
+        in Browser(web.create_app(store, "x", reader.Reader("x")))
+        .get("/privacidad")
+        .text
+    )
     assert read(PHOTO, browser=browser).json == {"problem": pages.NO_READER}
     assert claude.asked == []

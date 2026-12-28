@@ -10,7 +10,12 @@ import waitress
 from flask import Flask, Request, render_template, request, url_for
 from flask_wtf import CSRFProtect
 from flask_wtf.csrf import CSRFError
-from werkzeug.exceptions import HTTPException, InternalServerError, NotFound, RequestEntityTooLarge
+from werkzeug.exceptions import (
+    HTTPException,
+    InternalServerError,
+    NotFound,
+    RequestEntityTooLarge,
+)
 from werkzeug.wrappers import Response
 
 from accounts import accounts
@@ -21,14 +26,18 @@ from reader import Reader
 from store import SESSION_LASTS, Store
 
 # A test checks that compose.yaml installs this same version.
-VERSION = "0.11"
+VERSION = "0.12"
 PORT = 8000
 THREADS = 8
 STATIC_FOLDER = Path(__file__).parent / "static"
 # Without a limit, anyone could fill the memory. Only the photos and the changes of a phone need more.
 MAX_BODY_BYTES = 64 * 1024
 MAX_PHOTOS_BYTES = 3 * 1024 * 1024
-MAX_BYTES = {READ_PAGE: MAX_PHOTOS_BYTES, PHOTO_PAGE: 600 * 1024, SYNC_PAGE: 1024 * 1024}
+MAX_BYTES = {
+    READ_PAGE: MAX_PHOTOS_BYTES,
+    PHOTO_PAGE: 600 * 1024,
+    SYNC_PAGE: 1024 * 1024,
+}
 # The server reads the whole body before the app can explain that it is too big. From this size on it hangs up instead.
 MAX_SERVER_BODY_BYTES = MAX_PHOTOS_BYTES + MAX_BODY_BYTES
 # Browsers only load what comes from the app itself.
@@ -43,10 +52,19 @@ SECURITY_HEADERS = {
 }
 ERRORS = {
     NotFound.code: ("Esta página no existe", "Revisa la dirección o vuelve al inicio."),
-    RequestEntityTooLarge.code: ("Has enviado demasiados datos", "Prueba con un archivo más pequeño."),
-    InternalServerError.code: ("Algo ha fallado", "No es culpa tuya. Vuelve a probar dentro de un momento."),
+    RequestEntityTooLarge.code: (
+        "Has enviado demasiados datos",
+        "Prueba con un archivo más pequeño.",
+    ),
+    InternalServerError.code: (
+        "Algo ha fallado",
+        "No es culpa tuya. Vuelve a probar dentro de un momento.",
+    ),
 }
-OLD_FORM = ("La página ha caducado", "No hemos guardado nada. Vuelve al inicio y prueba otra vez.")
+OLD_FORM = (
+    "La página ha caducado",
+    "No hemos guardado nada. Vuelve al inicio y prueba otra vez.",
+)
 OTHER_ERROR = ("No podemos abrir esta página", "Vuelve al inicio y prueba otra vez.")
 
 
@@ -58,7 +76,9 @@ def fingerprint(filename: str) -> str:
 def show_error(error: HTTPException) -> tuple[str, int]:
     """Explain the error in plain words. The technical reason only goes to the log."""
     code = error.code or InternalServerError.code
-    title, advice = OLD_FORM if isinstance(error, CSRFError) else ERRORS.get(code, OTHER_ERROR)
+    title, advice = (
+        OLD_FORM if isinstance(error, CSRFError) else ERRORS.get(code, OTHER_ERROR)
+    )
     return render_template("error.html", title=title, advice=advice), code
 
 
@@ -67,7 +87,9 @@ def protect(response: Response) -> Response:
     response.headers.update(SECURITY_HEADERS)
     if response.mimetype in ("text/html", "application/json"):
         response.headers["Cache-Control"] = "no-store"
-    elif request.endpoint == "static" and request.args.get("v") == fingerprint(request.view_args["filename"]):
+    elif request.endpoint == "static" and request.args.get("v") == fingerprint(
+        request.view_args["filename"]
+    ):
         # Asking again for the font on each page would show the numbers late. A new version has another address.
         response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     return response
@@ -124,7 +146,9 @@ def create_app(store: Store, secret_key: str, reader: Reader | None = None) -> F
 
     @app.get("/manifest.json")
     def manifest() -> Response:
-        return app.response_class(render_template("manifest.json"), mimetype="application/manifest+json")
+        return app.response_class(
+            render_template("manifest.json"), mimetype="application/manifest+json"
+        )
 
     @app.get("/sw.js")
     def worker() -> Response:

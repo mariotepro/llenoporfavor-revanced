@@ -47,7 +47,10 @@ SCHEMA = {
     "type": "object",
     "properties": {
         "kind": {"type": "string", "enum": list(KINDS)},
-        **{field: {"type": "string", "description": meaning} for field, meaning in FIELDS.items()},
+        **{
+            field: {"type": "string", "description": meaning}
+            for field, meaning in FIELDS.items()
+        },
         "doubtful": {
             "type": "array",
             "items": {"type": "string", "enum": ["kind", *FIELDS]},
@@ -88,14 +91,20 @@ class Reader:
 
     def __init__(self, key: str):
         """Prepare the connection, which stays unused until the first photo."""
-        self.client = anthropic.Anthropic(api_key=key, timeout=TIMEOUT_SECONDS, max_retries=MAX_RETRIES)
+        self.client = anthropic.Anthropic(
+            api_key=key, timeout=TIMEOUT_SECONDS, max_retries=MAX_RETRIES
+        )
 
     def read(self, photos: list[bytes], fuel: str, km: str) -> dict:
         """Return the kind and the fields that the photos show, and which ones are doubtful."""
         images = [
             {
                 "type": "image",
-                "source": {"type": "base64", "media_type": "image/jpeg", "data": base64.b64encode(photo).decode()},
+                "source": {
+                    "type": "base64",
+                    "media_type": "image/jpeg",
+                    "data": base64.b64encode(photo).decode(),
+                },
             }
             for photo in photos
         ]
@@ -106,15 +115,29 @@ class Reader:
                 model=MODEL,
                 max_tokens=MAX_TOKENS,
                 system=INSTRUCTIONS,
-                messages=[{"role": "user", "content": [*images, {"type": "text", "text": known}]}],
-                output_config={"effort": "medium", "format": {"type": "json_schema", "schema": SCHEMA}},
+                messages=[
+                    {
+                        "role": "user",
+                        "content": [*images, {"type": "text", "text": known}],
+                    }
+                ],
+                output_config={
+                    "effort": "medium",
+                    "format": {"type": "json_schema", "schema": SCHEMA},
+                },
             )
         except anthropic.APIError as error:
             raise CannotRead(type(error).__name__) from error
-        log.info("Photos read with %s and %s tokens", answer.usage.input_tokens, answer.usage.output_tokens)
+        log.info(
+            "Photos read with %s and %s tokens",
+            answer.usage.input_tokens,
+            answer.usage.output_tokens,
+        )
         if answer.stop_reason != "end_turn":
             raise CannotRead(answer.stop_reason)
-        return checked("".join(block.text for block in answer.content if block.type == "text"))
+        return checked(
+            "".join(block.text for block in answer.content if block.type == "text")
+        )
 
 
 def checked(answer: str) -> dict:
@@ -126,13 +149,19 @@ def checked(answer: str) -> dict:
     if not isinstance(said, dict) or str(said.get("kind")) not in KINDS:
         raise CannotRead("It does not follow the schema")
     kind, doubtful = said["kind"], said.get("doubtful")
-    doubtful = {field for field in doubtful if isinstance(field, str)} if isinstance(doubtful, list) else set()
+    doubtful = (
+        {field for field in doubtful if isinstance(field, str)}
+        if isinstance(doubtful, list)
+        else set()
+    )
     texts = {field: str(said.get(field) or "").strip() for field in FIELDS}
     values = {field: usable(field, text) for field, text in texts.items()}
     doubtful |= {field for field in FIELDS if texts[field] and not values[field]}
     if KINDS[kind][1] in EXPLAINED and not values["work"]:
         # The person expects it filled, and the first thing of the summary is the closest.
-        values["work"] = usable("work", values["note"].partition("\n")[0].removeprefix("Deducido:").strip())
+        values["work"] = usable(
+            "work", values["note"].partition("\n")[0].removeprefix("Deducido:").strip()
+        )
         doubtful.add("work")
     return {**values, "kind": kind, "doubtful": sorted(doubtful)}
 
@@ -142,7 +171,9 @@ def usable(field: str, text: str) -> str:
     if field in NUMBERS:
         decimals, highest = NUMBERS[field]
         number = figures.parse(text, decimals)
-        return "" if number is None or number > highest else figures.show(number, decimals)
+        return (
+            "" if number is None or number > highest else figures.show(number, decimals)
+        )
     if field in ("day", "due"):
         try:
             return records.day({field: text}, field) or ""

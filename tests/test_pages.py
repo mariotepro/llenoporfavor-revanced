@@ -45,12 +45,21 @@ def test_the_app_is_told_to_change_a_temporary_password(signed_in, store, admin)
 
 
 def test_who_is_asking(signed_in, admin):
-    assert signed_in.get("/sesion").json["user"] == {"id": admin, "name": "ana", "is_admin": True}
+    assert signed_in.get("/sesion").json["user"] == {
+        "id": admin,
+        "name": "ana",
+        "is_admin": True,
+    }
 
 
 def test_a_change_from_another_website_does_nothing(signed_in, garage, admin):
     data = {"changes": [changed("vehicle", "car", CAR)]}
-    assert signed_in.client.post("/sincronizar", json=data, **signed_in.options).status_code == 400
+    assert (
+        signed_in.client.post(
+            "/sincronizar", json=data, **signed_in.options
+        ).status_code
+        == 400
+    )
     assert garage.everything(admin)["vehicles"] == []
 
 
@@ -58,22 +67,35 @@ def test_save_change_and_delete(signed_in, car, toll):
     data = signed_in.change()["data"]
     assert data["vehicles"] == [{**CAR, "code": car, "version": "one"}]
     assert data["expenses"] == [{**TOLL, "code": toll, "version": "one"}]
-    new_car, new_toll = {**CAR, "name": "Golf"}, {**TOLL, "cents": 700, "is_full": False}
+    new_car, new_toll = (
+        {**CAR, "name": "Golf"},
+        {**TOLL, "cents": 700, "is_full": False},
+    )
     answer = signed_in.change(
-        changed("vehicle", car, new_car, "two", ["one"]), changed("expense", toll, new_toll, "two", ["one"])
+        changed("vehicle", car, new_car, "two", ["one"]),
+        changed("expense", toll, new_toll, "two", ["one"]),
     )
     assert answer["results"] == SAVED * 2
     assert answer["data"]["vehicles"] == [{**new_car, "code": car, "version": "two"}]
     assert answer["data"]["expenses"] == [{**new_toll, "code": toll, "version": "two"}]
-    assert signed_in.change(changed("expense", toll, None, "three", ["two"]))["data"]["expenses"] == []
-    answer = signed_in.change(changed("vehicle", car, None, "three", ["two"], expenses=0))
+    assert (
+        signed_in.change(changed("expense", toll, None, "three", ["two"]))["data"][
+            "expenses"
+        ]
+        == []
+    )
+    answer = signed_in.change(
+        changed("vehicle", car, None, "three", ["two"], expenses=0)
+    )
     assert (answer["results"], answer["data"]["vehicles"]) == (SAVED, [])
 
 
 def test_the_data_are_only_sent_when_they_change(signed_in, car):
     first = signed_in.change()
     assert signed_in.change(digest=first["digest"])["data"] is None
-    assert signed_in.change(changed("expense", "x", TOLL), digest=first["digest"])["data"]
+    assert signed_in.change(changed("expense", "x", TOLL), digest=first["digest"])[
+        "data"
+    ]
 
 
 @pytest.mark.parametrize("kind", ["vehicle", "expense"])
@@ -89,12 +111,16 @@ def test_sending_the_same_twice_saves_it_once(signed_in, car, kind):
 
 
 def test_a_change_may_follow_one_whose_answer_got_lost(signed_in, car, toll):
-    change = changed("expense", toll, {**TOLL, "cents": 1}, "three", ["zero", "one", "two"])
+    change = changed(
+        "expense", toll, {**TOLL, "cents": 1}, "three", ["zero", "one", "two"]
+    )
     assert signed_in.change(change)["results"] == SAVED
 
 
 @pytest.mark.parametrize("value", [{**TOLL, "cents": 1}, None])
-def test_nothing_is_overwritten_when_another_phone_changed_it(signed_in, car, toll, value):
+def test_nothing_is_overwritten_when_another_phone_changed_it(
+    signed_in, car, toll, value
+):
     signed_in.change(changed("expense", toll, {**TOLL, "cents": 700}, "other", ["one"]))
     answer = signed_in.change(changed("expense", toll, value, "mine", ["one"]))
     assert answer["results"] == CONFLICT
@@ -109,14 +135,24 @@ def test_what_another_phone_deleted_does_not_come_back_alone(signed_in, car, tol
 
 
 def test_an_expense_needs_its_vehicle(signed_in, car):
-    assert signed_in.change(changed("expense", "x", {**TOLL, "vehicle": "gone"}))["results"] == CONFLICT
+    assert (
+        signed_in.change(changed("expense", "x", {**TOLL, "vehicle": "gone"}))[
+            "results"
+        ]
+        == CONFLICT
+    )
 
 
-def test_a_vehicle_is_not_deleted_with_expenses_that_the_phone_has_not_seen(signed_in, car, toll):
+def test_a_vehicle_is_not_deleted_with_expenses_that_the_phone_has_not_seen(
+    signed_in, car, toll
+):
     delete = changed("vehicle", car, None, "two", ["one"], expenses=0)
     assert signed_in.change(delete)["results"] == CONFLICT
     answer = signed_in.change({**delete, "expenses": 1})
-    assert (answer["results"], answer["data"]) == (SAVED, {"vehicles": [], "expenses": []})
+    assert (answer["results"], answer["data"]) == (
+        SAVED,
+        {"vehicles": [], "expenses": []},
+    )
 
 
 @pytest.mark.parametrize(
@@ -141,7 +177,9 @@ def test_a_wrong_change_does_not_stop_the_others(signed_in, wrong):
     assert len(answer["data"]["vehicles"]) == 1
 
 
-@pytest.mark.parametrize("sent", [[], {}, {"changes": {}}, {"changes": [{}] * (pages.MAX_CHANGES + 1)}])
+@pytest.mark.parametrize(
+    "sent", [[], {}, {"changes": {}}, {"changes": [{}] * (pages.MAX_CHANGES + 1)}]
+)
 def test_something_that_is_not_a_list_of_changes(signed_in, sent):
     assert signed_in.post("/sincronizar", json=sent).status_code == 400
 
@@ -168,7 +206,9 @@ def test_nobody_reaches_what_is_not_theirs(signed_in, stranger, car, toll):
 
 
 def test_two_people_may_use_the_same_codes(signed_in, stranger, car, toll):
-    answer = stranger.change(changed("vehicle", car, {**CAR, "name": "Moto"}), changed("expense", toll, TOLL))
+    answer = stranger.change(
+        changed("vehicle", car, {**CAR, "name": "Moto"}), changed("expense", toll, TOLL)
+    )
     assert answer["results"] == SAVED * 2
     assert [v["name"] for v in signed_in.change()["data"]["vehicles"]] == ["Passat"]
 
@@ -214,8 +254,13 @@ def test_the_data_of_version_0_2_are_kept(tmp_path):
     # Starting again does not give them other codes.
     garage = Garage(store)
     assert garage.everything(1) == data
-    assert garage.apply(1, changed("vehicle", car, {**CAR, "name": "Golf"}, "new", ["1"]))
-    assert garage.apply(1, changed("expense", "b", {**TOLL, "vehicle": car, "day": ago(0)}, "new", ["1"]))
+    assert garage.apply(
+        1, changed("vehicle", car, {**CAR, "name": "Golf"}, "new", ["1"])
+    )
+    assert garage.apply(
+        1,
+        changed("expense", "b", {**TOLL, "vehicle": car, "day": ago(0)}, "new", ["1"]),
+    )
 
 
 def test_an_old_phone_does_not_delete_the_day_of_purchase(signed_in, car):
@@ -225,11 +270,18 @@ def test_an_old_phone_does_not_delete_the_day_of_purchase(signed_in, car):
     old = {field: value for field, value in CAR.items() if field != "bought_on"}
     known = signed_in.change()["data"]["vehicles"][0]["version"]
     assert (
-        signed_in.change(changed("vehicle", car, {**CAR, "bought_on": "2024-03-01"}, "2", [known]))["results"] == SAVED
+        signed_in.change(
+            changed("vehicle", car, {**CAR, "bought_on": "2024-03-01"}, "2", [known])
+        )["results"]
+        == SAVED
     )
-    assert signed_in.change(changed("vehicle", car, old, "3", ["2"]))["results"] == SAVED
+    assert (
+        signed_in.change(changed("vehicle", car, old, "3", ["2"]))["results"] == SAVED
+    )
     assert bought() == "2024-03-01"
-    assert signed_in.change(changed("vehicle", car, CAR, "4", ["3"]))["results"] == SAVED
+    assert (
+        signed_in.change(changed("vehicle", car, CAR, "4", ["3"]))["results"] == SAVED
+    )
     assert bought() is None
     assert signed_in.change(changed("vehicle", "older", old))["results"] == SAVED
 
@@ -249,17 +301,26 @@ def test_a_photo_that_arrives_after_its_expense_leaves_with_it(signed_in, car):
     assert signed_in.change(changed("expense", "toll", WITH_PHOTO))["results"] == SAVED
     assert signed_in.post("/fotos/one", data=JPEG).json == {"saved": True}
     version = signed_in.change()["data"]["expenses"][0]["version"]
-    assert signed_in.change(changed("expense", "toll", None, "gone", [version]))["results"] == SAVED
+    assert (
+        signed_in.change(changed("expense", "toll", None, "gone", [version]))["results"]
+        == SAVED
+    )
     assert signed_in.get("/fotos/one").status_code == 404
 
 
 def test_only_the_owner_sees_a_photo(signed_in, stranger, with_photo):
     answer = signed_in.get("/fotos/one")
-    assert (answer.data, answer.mimetype, answer.headers["Cache-Control"]) == (JPEG, "image/jpeg", "no-store")
+    assert (answer.data, answer.mimetype, answer.headers["Cache-Control"]) == (
+        JPEG,
+        "image/jpeg",
+        "no-store",
+    )
     assert signed_in.change()["data"]["expenses"][0]["photos"] == ["one"]
     assert stranger.get("/fotos/one").status_code == 404
     # Knowing the code of another person is not enough to delete or replace the photo.
-    stranger.change(changed("vehicle", "car", CAR), changed("expense", "toll", WITH_PHOTO))
+    stranger.change(
+        changed("vehicle", "car", CAR), changed("expense", "toll", WITH_PHOTO)
+    )
     stranger.change(changed("expense", "toll", None, "two", ["one"]))
     assert stranger.post("/fotos/one", data=JPEG + b"other").json == {"saved": True}
     assert signed_in.get("/fotos/one").data == JPEG
@@ -281,7 +342,9 @@ def test_a_photo_is_deleted_with_its_expense(signed_in, with_photo, change):
 def test_an_old_version_of_the_app_keeps_the_photos(signed_in, with_photo):
     old = {field: value for field, value in TOLL.items() if field != "photos"}
     change = changed("expense", "toll", {**old, "cents": 1}, "two", ["one"])
-    [saved] = signed_in.change(change, changed("expense", "new", old))["data"]["expenses"][:1]
+    [saved] = signed_in.change(change, changed("expense", "new", old))["data"][
+        "expenses"
+    ][:1]
     assert (saved["cents"], saved["photos"]) == (1, ["one"])
     assert signed_in.get("/fotos/one").data == JPEG
 
@@ -295,18 +358,25 @@ def test_a_photo_waits_for_its_expense_but_not_forever(signed_in, car, clock):
     assert signed_in.get("/fotos/one").status_code == 404
 
 
-@pytest.mark.parametrize(("code", "data"), [("one", b"<svg>"), ("one", b""), ("x" * 41, JPEG)])
+@pytest.mark.parametrize(
+    ("code", "data"), [("one", b"<svg>"), ("one", b""), ("x" * 41, JPEG)]
+)
 def test_what_is_not_a_photo_is_not_saved(signed_in, code, data):
     assert signed_in.post(f"/fotos/{code}", data=data).json == {"saved": False}
     assert signed_in.get(f"/fotos/{code}").status_code == 404
 
 
 def test_a_huge_photo_is_not_saved(signed_in):
-    assert signed_in.post("/fotos/one", data=JPEG + b"x" * 600 * 1024).status_code == 413
+    assert (
+        signed_in.post("/fotos/one", data=JPEG + b"x" * 600 * 1024).status_code == 413
+    )
 
 
 def test_nobody_fills_the_disk(signed_in, stranger, monkeypatch):
     monkeypatch.setattr("garage.MAX_PHOTOS_OF_USER", 1)
-    answers = [signed_in.post(f"/fotos/{code}", data=JPEG).json["saved"] for code in ("one", "two", "one")]
+    answers = [
+        signed_in.post(f"/fotos/{code}", data=JPEG).json["saved"]
+        for code in ("one", "two", "one")
+    ]
     assert answers == [True, False, True]
     assert stranger.post("/fotos/one", data=JPEG).json == {"saved": True}

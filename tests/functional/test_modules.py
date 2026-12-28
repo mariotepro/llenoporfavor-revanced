@@ -7,6 +7,7 @@ from conftest import CAR, TOLL
 from playwright.sync_api import sync_playwright
 from werkzeug.serving import make_server
 
+import records
 import web
 from store import Store
 
@@ -24,7 +25,9 @@ SPACE = "\N{NO-BREAK SPACE}"
 @pytest.fixture(scope="module")
 def page(tmp_path_factory):
     """Page that can use the files of the app, without any session."""
-    app = web.create_app(Store(str(tmp_path_factory.mktemp("data") / "lleno.db")), "only for the tests")
+    app = web.create_app(
+        Store(str(tmp_path_factory.mktemp("data") / "lleno.db")), "only for the tests"
+    )
     server = make_server("127.0.0.1", 0, app, threaded=True)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     with sync_playwright() as playwright:
@@ -58,8 +61,22 @@ def phone(page):
 
 def expense(day="2027-01-10", cents=1000, **values):
     """Expense of a phone."""
-    empty = {"kind": "repostaje", "km": None, "hundredths": None, "price": None, "is_full": True}
-    return {"day": day, "cents": cents, **empty, "work": "", "place": "", "note": "", **values}
+    empty = {
+        "kind": "repostaje",
+        "km": None,
+        "hundredths": None,
+        "price": None,
+        "is_full": True,
+    }
+    return {
+        "day": day,
+        "cents": cents,
+        **empty,
+        "work": "",
+        "place": "",
+        "note": "",
+        **values,
+    }
 
 
 TIRE = "Neumáticos\nOpenbikes\nNeumático Dunlop 120-70/17, 1 unidad"
@@ -93,7 +110,10 @@ def test_search_with_other_words(figures, text, wanted, is_found):
 
 
 def test_only_the_lines_that_match_are_shown(figures):
-    assert figures("excerpt", "Válvula\nNeumático Dunlop\nEquilibrado", "cambiar rueda") == "Neumático Dunlop"
+    assert (
+        figures("excerpt", "Válvula\nNeumático Dunlop\nEquilibrado", "cambiar rueda")
+        == "Neumático Dunlop"
+    )
     assert figures("excerpt", "Válvula", "") == ""
 
 
@@ -137,7 +157,10 @@ def test_show(figures):
     assert figures("showDay", "2026-09-30", NOW) == "30 sept 2026"
     assert figures("showMonth", "2026-12") == "Diciembre 2026"
     assert figures("showLongDay", "2027-01-02", NOW) == "Sábado, 2 de enero"
-    assert figures("showLongDay", "2026-09-30", NOW) == "Miércoles, 30 de septiembre de 2026"
+    assert (
+        figures("showLongDay", "2026-09-30", NOW)
+        == "Miércoles, 30 de septiembre de 2026"
+    )
     assert figures("dayBefore", "2027-01-01") == "2026-12-31"
 
 
@@ -148,18 +171,35 @@ def test_days_left(figures):
 
 
 @pytest.mark.parametrize(
-    ("month", "back", "previous"), [("2027-01", 1, "2026-12"), ("2027-01", 0, "2027-01"), ("2027-01", 13, "2025-12")]
+    ("month", "back", "previous"),
+    [("2027-01", 1, "2026-12"), ("2027-01", 0, "2027-01"), ("2027-01", 13, "2025-12")],
 )
 def test_previous_month(figures, month, back, previous):
     assert figures("previousMonth", month, back) == previous
 
 
 def test_chart(figures):
-    drawn = figures("chart", [expense(cents=8001), expense("2026-12-31", 100), expense("2026-07-31", 999999)], NOW)
-    assert [column["name"] for column in drawn["columns"]] == ["ago", "sept", "oct", "nov", "dic", "ene"]
+    drawn = figures(
+        "chart",
+        [
+            expense(cents=8001),
+            expense("2026-12-31", 100),
+            expense("2026-07-31", 999999),
+        ],
+        NOW,
+    )
+    assert [column["name"] for column in drawn["columns"]] == [
+        "ago",
+        "sept",
+        "oct",
+        "nov",
+        "dic",
+        "ene",
+    ]
     assert [column["dots"] for column in drawn["columns"]] == [0, 0, 0, 0, 1, 4]
     assert [column["euros"] for column in drawn["columns"]][-2:] == ["1", "80"]
     assert drawn["dot"] == "20"
+    assert drawn["cents"] == 8101
     assert all(column["dots"] == 0 for column in figures("chart", [], NOW)["columns"])
 
 
@@ -173,12 +213,36 @@ def test_chart(figures):
     ],
 )
 def test_versus_last_month(figures, before, now, words):
-    expenses = [expense(cents=now), expense("2026-12-15", before), expense("2026-12-16", 999)]
+    expenses = [
+        expense(cents=now),
+        expense("2026-12-15", before),
+        expense("2026-12-16", 999),
+    ]
     assert figures("versusLastMonth", expenses, NOW) == [words, "diciembre"]
 
 
 def test_nothing_to_compare_with(figures):
     assert figures("versusLastMonth", [expense(), expense("2026-12-16")], NOW) is None
+
+
+def test_the_price_of_the_liter(figures):
+    old = expense("2026-01-01", 1000, vehicle="car", hundredths=5000)
+    fills = [
+        expense("2027-01-10", 7474, vehicle="car", hundredths=5230),
+        expense("2027-01-09", 9999, vehicle="bike", hundredths=1000),
+        expense("2027-01-08", 5000, vehicle="car"),
+        expense("2027-01-01", 7000, vehicle="car", hundredths=5000),
+    ]
+    prices = [
+        {"day": "2027-01-10", "price": 1429},
+        {"day": "2027-01-01", "price": 1400},
+    ]
+    assert figures("literPrices", [*fills, old], NOW) == {
+        "last": prices[0],
+        "first": prices[1],
+    }
+    assert figures("literPrices", fills[:1], NOW) == {"last": prices[0], "first": None}
+    assert figures("literPrices", [], NOW).get("last") is None
 
 
 def fill(km, hundredths, is_full=True, **values):
@@ -209,11 +273,20 @@ def test_liters_for_each_100_km(figures):
     assert figures("per100Km", []) is None
 
 
-TYPED = {"name": " Passat ", "icon": "berlina", "color": "rojo", "fuel": "Diésel", "plate": "0000 bbb"}
+TYPED = {
+    "name": " Passat ",
+    "icon": "berlina",
+    "color": "rojo",
+    "fuel": "Diésel",
+    "plate": "0000 bbb",
+}
 
 
 def test_a_vehicle_of_the_form(forms):
-    own = {name: CAR[name] for name in ("name", "icon", "color", "plate", "fuel", "km", "bought_on")}
+    own = {
+        name: CAR[name]
+        for name in ("name", "icon", "color", "plate", "fuel", "km", "bought_on")
+    }
     fields = {**TYPED, "km": "212.000", "bought_on": "2024-03-01"}
     expected = {**own, "plate": "0000 BBB", "km": 212000, "bought_on": "2024-03-01"}
     assert forms("vehicleOf", fields) == expected
@@ -232,7 +305,11 @@ def test_what_is_changed_little_by_little(forms):
     [
         ("vehicleOf", {"name": " "}, "Nombre: escribe cómo llamas"),
         ("vehicleOf", {"name": "x" * 31}, "Nombre: escribe 30 caracteres"),
-        ("vehicleOf", {"km": "muchos"}, "Kilómetros: escribe un número sin decimales ni letras, 9.999.999 como mucho."),
+        (
+            "vehicleOf",
+            {"km": "muchos"},
+            "Kilómetros: escribe un número sin decimales ni letras, 9.999.999 como mucho.",
+        ),
         ("vehicleOf", {"km": "10000000"}, "Kilómetros: escribe un número"),
         ("vehicleOf", {"bought_on": "ayer"}, "Lo compraste el: elige una fecha"),
         ("insuranceOf", {"insurance_due": "mañana"}, "Seguro: elige una fecha"),
@@ -247,46 +324,105 @@ def test_a_vehicle_with_a_mistake(forms, reader, wrong, problem):
     assert forms(reader, {**TYPED, **wrong}).startswith(problem)
 
 
-FUEL = {"day": NOW, "amount": "74,74", "units": "52,30", "price": "1,429", "km": "213.716", "is_full": "on"}
+FUEL = {
+    "day": NOW,
+    "amount": "74,74",
+    "units": "52,30",
+    "price": "1,429",
+    "km": "213.716",
+    "is_full": "on",
+}
 
 
 def test_an_expense_of_the_form(forms):
     saved = expense(NOW, 7474, km=213716, hundredths=5230, price=1429)
     assert forms("expenseOf", FUEL, "repostaje", NOW) == saved
     written = forms("written", {**saved, "km": None})
-    assert (written["amount"], written["units"], written["price"], written["km"]) == ("74,74", "52,30", "1,429", "")
+    assert (written["amount"], written["units"], written["price"], written["km"]) == (
+        "74,74",
+        "52,30",
+        "1,429",
+        "",
+    )
     other = forms("expenseOf", {**FUEL, "work": "Aceite"}, "peaje", NOW)
-    assert (other["hundredths"], other["price"], other["is_full"], other["work"]) == (None, None, False, "")
-    assert forms("expenseOf", {"day": NOW, "work": "Cambio de ruedas"}, "neumaticos", NOW)["cents"] == 0
-    assert forms("expenseOf", {**FUEL, "work": "Informe"}, "otro", NOW)["work"] == "Informe"
+    assert (other["hundredths"], other["price"], other["is_full"], other["work"]) == (
+        None,
+        None,
+        False,
+        "",
+    )
+    assert (
+        forms("expenseOf", {"day": NOW, "work": "Cambio de ruedas"}, "neumaticos", NOW)[
+            "cents"
+        ]
+        == 0
+    )
+    assert (
+        forms("expenseOf", {**FUEL, "work": "Informe"}, "otro", NOW)["work"]
+        == "Informe"
+    )
 
 
 @pytest.mark.parametrize(
     ("kind", "wrong", "problem"),
     [
-        ("peaje", {"amount": ""}, "Importe: escribe cuánto has pagado."),
-        ("peaje", {"amount": "0"}, "Importe: escribe cuánto has pagado."),
+        (
+            "peaje",
+            {"amount": ""},
+            "Importe: escribe cuánto has pagado, por ejemplo 45,50.",
+        ),
+        (
+            "peaje",
+            {"amount": "0"},
+            "Importe: escribe cuánto has pagado, por ejemplo 45,50.",
+        ),
         ("otro", {"work": " "}, "Qué es: escribe qué has pagado"),
-        ("peaje", {"amount": "diez"}, "Importe: escribe un número con 2 decimales como mucho y sin letras"),
+        (
+            "peaje",
+            {"amount": "diez"},
+            "Importe: escribe un número con 2 decimales como mucho y sin letras",
+        ),
         ("peaje", {"amount": "1000000,01"}, "Importe: escribe un número"),
         ("peaje", {"day": ""}, "Fecha: elige hoy o un día anterior."),
         ("peaje", {"day": "2027-01-16"}, "Fecha: elige hoy o un día anterior."),
         ("peaje", {"place": "x" * 81}, "Sitio: escribe 80 caracteres"),
         ("repostaje", {"units": "x"}, "Litros: escribe un número"),
-        ("repostaje", {"price": "1,4299"}, "€ por litro: escribe un número con 3 decimales"),
+        (
+            "repostaje",
+            {"price": "1,4299"},
+            "€ por litro: escribe un número con 3 decimales",
+        ),
     ],
 )
 def test_an_expense_with_a_mistake(forms, kind, wrong, problem):
     assert forms("expenseOf", {**FUEL, **wrong}, kind, NOW).startswith(problem)
 
 
+@pytest.mark.parametrize(
+    ("typed", "price"),
+    [
+        ({"amount": "74,74", "units": "52,30"}, "1,429"),
+        ({"amount": "74,74", "units": "0"}, ""),
+        ({"amount": "74,74", "units": "x"}, ""),
+        ({"units": "52,30"}, ""),
+        ({}, ""),
+    ],
+)
+def test_what_a_liter_costs(forms, typed, price):
+    assert forms("literPrice", typed) == price
+
+
 def test_when_it_ends(forms):
     assert forms("dueOf", {"due": "2028-01-01"}, "itv") == "2028-01-01"
     assert forms("dueOf", {"due": "2028-01-01"}, "peaje") is None
-    assert forms("dueOf", {"due": "nunca"}, "itv").startswith("Vence el: elige una fecha")
+    assert forms("dueOf", {"due": "nunca"}, "itv").startswith(
+        "Vence el: elige una fecha"
+    )
 
 
-@pytest.mark.parametrize(("cents", "is_strange"), [(7476, False), (7477, True), (7472, False), (7471, True)])
+@pytest.mark.parametrize(
+    ("cents", "is_strange"), [(7476, False), (7477, True), (7472, False), (7471, True)]
+)
 def test_the_pump_may_round(forms, cents, is_strange):
     problem = forms("doubt", expense(cents=cents, hundredths=5230, price=1429), [])
     assert ("salen 74,74" in problem) is is_strange
@@ -310,20 +446,48 @@ def test_kilometers_out_of_order(forms, day, km, problem):
 @pytest.mark.parametrize(
     ("kind", "first", "second", "useful"),
     [
-        ("repostaje", {"km": 1000, "hundredths": 700}, {"km": 2000, "hundredths": 5600}, "Has gastado 5,6 litros"),
-        ("repostaje", {"km": 1000}, {"km": 2000, "hundredths": 5600, "is_full": False}, ""),
+        (
+            "repostaje",
+            {"km": 1000, "hundredths": 700},
+            {"km": 2000, "hundredths": 5600},
+            "Has gastado 5,6 litros",
+        ),
+        (
+            "repostaje",
+            {"km": 1000},
+            {"km": 2000, "hundredths": 5600, "is_full": False},
+            "",
+        ),
         ("neumaticos", {"km": 1000}, {"km": 41500}, "El anterior fue hace 40.500 km."),
         ("neumaticos", {"km": 1000}, {}, ""),
-        ("neumaticos", {"work": "Pinchazo", "km": 1000}, {"work": "Cambio de ruedas", "km": 2000}, ""),
-        ("seguro", {"cents": 38900}, {"cents": 40215}, f"Son 13,15{SPACE}€ más que el recibo anterior."),
-        ("seguro", {"cents": 38900}, {"cents": 38000}, f"Son 9,00{SPACE}€ menos que el recibo anterior."),
+        (
+            "neumaticos",
+            {"work": "Pinchazo", "km": 1000},
+            {"work": "Cambio de ruedas", "km": 2000},
+            "",
+        ),
+        (
+            "seguro",
+            {"cents": 38900},
+            {"cents": 40215},
+            f"Son 13,15{SPACE}€ más que el recibo anterior.",
+        ),
+        (
+            "seguro",
+            {"cents": 38900},
+            {"cents": 38000},
+            f"Son 9,00{SPACE}€ menos que el recibo anterior.",
+        ),
         ("seguro", {"cents": 38900}, {"cents": 38900}, ""),
         ("seguro", {"cents": 38900}, {"cents": 30000, "day": "2026-12-01"}, ""),
         ("peaje", {}, {"cents": 2000}, ""),
     ],
 )
 def test_something_useful_after_saving(forms, kind, first, second, useful):
-    before = [expense("2027-01-01", **{"kind": kind, **first}), expense("2026-12-20", kind=kind, cents=1)]
+    before = [
+        expense("2027-01-01", **{"kind": kind, **first}),
+        expense("2026-12-20", kind=kind, cents=1),
+    ]
     told = forms("somethingUseful", expense(**{"kind": kind, **second}), before)
     assert told.startswith(useful)
     assert bool(told) is bool(useful)
@@ -342,6 +506,7 @@ def test_something_useful_after_saving(forms, kind, first, second, useful):
         ({}, "mantenimiento", {"work"}),
         ({}, "otro", {"work", "day", "amount", "due"}),
         ({"units": "", "price": "", "km": ""}, "peaje", set()),
+        ({"price": ""}, "repostaje", set()),
     ],
 )
 def test_only_what_is_not_clear_is_open(forms, said, kind, look):
@@ -351,26 +516,54 @@ def test_only_what_is_not_clear_is_open(forms, said, kind, look):
 
 def saved(kind, code, **values):
     """Something as the server returns it."""
-    return {**(CAR if kind == "vehicle" else TOLL), "code": code, "version": "one", **values}
+    return {
+        **(CAR if kind == "vehicle" else TOLL),
+        "code": code,
+        "version": "one",
+        **values,
+    }
 
 
-@pytest.mark.parametrize(("bought_on", "marks"), [(None, [0, 0]), ("2027-01-10", [0, 1]), ("2027-01-11", [1, 1])])
+@pytest.mark.parametrize(
+    ("bought_on", "marks"),
+    [(None, [0, 0]), ("2027-01-10", [0, 1]), ("2027-01-11", [1, 1])],
+)
 def test_what_another_owner_paid_is_marked(phone, bought_on, marks):
-    expenses = [saved("expense", "first", day="2027-01-09"), saved("expense", "second", day="2027-01-10")]
-    end = phone({"vehicles": [saved("vehicle", "car", bought_on=bought_on)], "expenses": expenses})
-    assert [(e["code"], e["is_before"]) for e in end["view"]["expenses"]] == [("second", marks[0]), ("first", marks[1])]
+    expenses = [
+        saved("expense", "first", day="2027-01-09"),
+        saved("expense", "second", day="2027-01-10"),
+    ]
+    end = phone(
+        {
+            "vehicles": [saved("vehicle", "car", bought_on=bought_on)],
+            "expenses": expenses,
+        }
+    )
+    assert [(e["code"], e["is_before"]) for e in end["view"]["expenses"]] == [
+        ("second", marks[0]),
+        ("first", marks[1]),
+    ]
     assert end["copy"]["expenses"] == expenses
 
 
 def test_what_another_owner_paid_does_not_add_up(figures):
-    expenses = [expense(kind="itv"), expense(kind="itv", is_before=True), expense("2026-12-10", 9000, is_before=True)]
+    expenses = [
+        expense(kind="itv"),
+        expense(kind="itv", is_before=True),
+        expense("2026-12-10", 9000, is_before=True),
+    ]
     assert figures("total", expenses) == 1000
     assert figures("addUp", expenses, "kind") == [["itv", 1000]]
-    assert [column["euros"] for column in figures("chart", expenses, NOW)["columns"]][-2:] == ["0", "10"]
+    assert [column["euros"] for column in figures("chart", expenses, NOW)["columns"]][
+        -2:
+    ] == ["0", "10"]
     assert figures("versusLastMonth", expenses, NOW) is None
 
 
-SERVER = {"vehicles": [saved("vehicle", "car")], "expenses": [saved("expense", "toll"), saved("expense", "other")]}
+SERVER = {
+    "vehicles": [saved("vehicle", "car")],
+    "expenses": [saved("expense", "toll"), saved("expense", "other")],
+}
 NEW_TOLL = {"type": "expense", "code": "new", "value": {**TOLL, "km": 9000}, "seen": ""}
 
 
@@ -378,17 +571,52 @@ def test_what_is_added_changed_and_deleted_is_seen_at_once(phone):
     end = phone(
         SERVER,
         ["change", NEW_TOLL],
-        ["change", {"type": "expense", "code": "toll", "value": {**TOLL, "cents": 1}, "seen": "one"}],
+        [
+            "change",
+            {
+                "type": "expense",
+                "code": "toll",
+                "value": {**TOLL, "cents": 1},
+                "seen": "one",
+            },
+        ],
         ["change", {"type": "expense", "code": "other", "value": None, "seen": "one"}],
     )
-    assert [(e["code"], e["cents"]) for e in end["view"]["expenses"]] == [("new", 640), ("toll", 1)]
-    assert (end["view"]["vehicles"][0]["last_km"], end["view"]["vehicles"][0]["uses"]) == (9000, 2)
+    assert [(e["code"], e["cents"]) for e in end["view"]["expenses"]] == [
+        ("new", 640),
+        ("toll", 1),
+    ]
+    assert (
+        end["view"]["vehicles"][0]["last_km"],
+        end["view"]["vehicles"][0]["uses"],
+    ) == (9000, 2)
     assert end["copy"]["expenses"] == SERVER["expenses"]
+
+
+def test_a_change_goes_back(phone):
+    changed = {
+        "type": "expense",
+        "code": "toll",
+        "value": {**TOLL, "cents": 1},
+        "seen": "one",
+    }
+    for one, after in ((NEW_TOLL, SERVER["expenses"]), (changed, SERVER["expenses"])):
+        first = phone(SERVER, ["changeBack", one])
+        end = phone(first["copy"], ["change", first["done"][0]])
+        assert {(e["code"], e["cents"]) for e in end["view"]["expenses"]} == {
+            (e["code"], e["cents"]) for e in after
+        }
+        # The server only accepts it over what this phone had saved.
+        assert end["copy"]["changes"][0]["bases"] == [one["seen"]]
 
 
 def test_the_latest_day_goes_first(phone):
     old = {**NEW_TOLL, "value": {**TOLL, "day": "2020-01-01"}}
-    assert [e["code"] for e in phone(SERVER, ["change", old])["view"]["expenses"]] == ["other", "toll", "new"]
+    assert [e["code"] for e in phone(SERVER, ["change", old])["view"]["expenses"]] == [
+        "other",
+        "toll",
+        "new",
+    ]
 
 
 def test_several_changes_of_the_same_are_sent_as_one(phone, page):
@@ -416,7 +644,10 @@ def test_what_changes_while_it_is_sent_is_sent_later(phone):
     waiting = phone(SERVER, ["change", NEW_TOLL], ["toSend"])
     [sent] = waiting["done"][1]
     again = {**NEW_TOLL, "value": TOLL, "seen": sent["version"]}
-    steps = [["change", again], ["receive", [sent], {"results": ["saved"], "digest": "x", "data": None}]]
+    steps = [
+        ["change", again],
+        ["receive", [sent], {"results": ["saved"], "digest": "x", "data": None}],
+    ]
     [change] = phone(waiting["copy"], *steps)["copy"]["changes"]
     assert change["bases"] == [sent["version"]]
     assert change["problem"] is None
@@ -425,11 +656,19 @@ def test_what_changes_while_it_is_sent_is_sent_later(phone):
 @pytest.fixture
 def conflict(phone):
     """Return the copy after the server refuses to overwrite an expense."""
-    mine = {"type": "expense", "code": "toll", "value": {**TOLL, "cents": 1}, "seen": "one"}
+    mine = {
+        "type": "expense",
+        "code": "toll",
+        "value": {**TOLL, "cents": 1},
+        "seen": "one",
+    }
     waiting = phone(SERVER, ["change", mine], ["toSend"])
 
     def receive(**theirs):
-        data = {**SERVER, "expenses": [saved("expense", "toll", **{"version": "theirs", **theirs})]}
+        data = {
+            **SERVER,
+            "expenses": [saved("expense", "toll", **{"version": "theirs", **theirs})],
+        }
         answer = {"results": ["conflict"], "digest": "x", "data": data}
         return phone(waiting["copy"], ["receive", waiting["done"][1], answer])["copy"]
 
@@ -479,10 +718,19 @@ def test_only_some_changes_go_at_a_time(phone):
         ("0000 AAA", "0000 AAA", False),
     ],
 )
-def test_only_the_plates_with_a_known_shape_have_the_blue_band(page, text, drawn, has_band):
+def test_only_the_plates_with_a_known_shape_have_the_blue_band(
+    page, text, drawn, has_band
+):
     script = f"""async (values) => {{
         const plate = await ({CALL})(values);
         return [plate.querySelector(".number").textContent, Boolean(plate.querySelector(".band"))];
     }}"""
     # A plate is an element, which cannot leave the page.
     assert page.evaluate(script, ["parts", "plate", [text]]) == [drawn, has_band]
+
+
+def test_every_kind_can_be_chosen(page):
+    chosen = page.evaluate(
+        "async () => Object.values((await import('/static/editors.js')).KIND_GROUPS).flat()"
+    )
+    assert sorted([*chosen, "repostaje"]) == sorted(records.KINDS)

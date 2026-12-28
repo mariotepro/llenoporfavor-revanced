@@ -101,7 +101,10 @@ class Store:
                 "UPDATE users SET password_hash = ?, temporary_until = ? WHERE name = ?",
                 (password_hash, self.now() + TEMPORARY_LASTS, name),
             ).rowcount
-            db.execute("DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE name = ?)", (name,))
+            db.execute(
+                "DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE name = ?)",
+                (name,),
+            )
             if not changed:
                 db.execute(
                     "INSERT INTO users (name, password_hash, is_admin, temporary_until, created_at) "
@@ -114,7 +117,8 @@ class Store:
         """Save the password that the user has chosen and close all their sessions."""
         with self.connect() as db:
             db.execute(
-                "UPDATE users SET password_hash = ?, temporary_until = NULL WHERE id = ?", (password_hash, user_id)
+                "UPDATE users SET password_hash = ?, temporary_until = NULL WHERE id = ?",
+                (password_hash, user_id),
             )
             db.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
 
@@ -123,14 +127,18 @@ class Store:
         code = secrets.token_hex(10)
         with self.connect() as db:
             db.execute("DELETE FROM invitations WHERE expires_at <= ?", (self.now(),))
-            db.execute("INSERT INTO invitations VALUES (?, ?)", (digest(code), self.now() + INVITATION_LASTS))
+            db.execute(
+                "INSERT INTO invitations VALUES (?, ?)",
+                (digest(code), self.now() + INVITATION_LASTS),
+            )
         return code
 
     def is_invited(self, code: str) -> bool:
         """Tell whether the code can still create an account."""
         with self.connect() as db:
             found = db.execute(
-                "SELECT 1 FROM invitations WHERE code_hash = ? AND expires_at > ?", (digest(code), self.now())
+                "SELECT 1 FROM invitations WHERE code_hash = ? AND expires_at > ?",
+                (digest(code), self.now()),
             )
             return found.fetchone() is not None
 
@@ -138,7 +146,8 @@ class Store:
         """Create a user with an invitation, which is spent only if everything goes well."""
         with self.connect() as db:
             spent = db.execute(
-                "DELETE FROM invitations WHERE code_hash = ? AND expires_at > ?", (digest(code), self.now())
+                "DELETE FROM invitations WHERE code_hash = ? AND expires_at > ?",
+                (digest(code), self.now()),
             )
             if not spent.rowcount:
                 raise UnknownInvitation
@@ -159,7 +168,10 @@ class Store:
                 "DELETE FROM sessions WHERE seen_at <= ? OR created_at <= ?",
                 (now - SESSION_UNUSED, now - SESSION_LASTS),
             )
-            db.execute("INSERT INTO sessions VALUES (?, ?, ?, ?)", (digest(token), user_id, now, now))
+            db.execute(
+                "INSERT INTO sessions VALUES (?, ?, ?, ?)",
+                (digest(token), user_id, now, now),
+            )
         return token
 
     def session_user(self, token: str) -> sqlite3.Row | None:
@@ -172,7 +184,10 @@ class Store:
                 (digest(token), now - SESSION_UNUSED, now - SESSION_LASTS),
             ).fetchone()
             if user and user["seen_at"] <= now - VISIT_INTERVAL:
-                db.execute("UPDATE sessions SET seen_at = ? WHERE token_hash = ?", (now, digest(token)))
+                db.execute(
+                    "UPDATE sessions SET seen_at = ? WHERE token_hash = ?",
+                    (now, digest(token)),
+                )
         return user
 
     def close_session(self, token: str) -> None:
@@ -180,10 +195,15 @@ class Store:
         with self.connect() as db:
             db.execute("DELETE FROM sessions WHERE token_hash = ?", (digest(token),))
 
-    def record_access(self, event: str, address: str, user_id: int | None = None) -> None:
+    def record_access(
+        self, event: str, address: str, user_id: int | None = None
+    ) -> None:
         """Write down who did something with an account, and forget what is too old."""
         with self.connect() as db:
-            db.execute("DELETE FROM accesses WHERE happened_at <= ?", (self.now() - ACCESS_KEPT,))
+            db.execute(
+                "DELETE FROM accesses WHERE happened_at <= ?",
+                (self.now() - ACCESS_KEPT,),
+            )
             db.execute(
                 "INSERT INTO accesses (happened_at, event, address, user_id) VALUES (?, ?, ?, ?)",
                 (self.now(), event, address, user_id),

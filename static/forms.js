@@ -8,18 +8,24 @@ const { limits } = catalog;
 const ROUNDING = 2;
 const DECIMALS = { cents: 2, km: 0, hundredths: 2, price: 3 };
 // What each group of expenses should have, besides the day and the amount.
-const EXPECTED = { fuel: ["units", "price", "km"], upkeep: ["work", "km"], due: ["due"], other: [], unnamed: ["work"] };
+const EXPECTED = { fuel: ["units", "km"], upkeep: ["work", "km"], due: ["due"], other: [], unnamed: ["work"] };
 
 // How the form asks what the expense was, for the kinds whose name is not enough.
 export const WORK_NAMES = { upkeep: "Qué se ha hecho", unnamed: "Qué es" };
 
-// Something in the form is wrong. Its text says what to do.
-export class Mistake extends Error {}
+// Something in a field of the form is wrong. Its hint says what to do.
+export class Mistake extends Error {
+  constructor(name, rule, field) {
+    super(`${name}: ${rule}`);
+    this.field = field;
+    this.hint = `${rule[0].toUpperCase()}${rule.slice(1)}`;
+  }
+}
 
 function text(fields, field, name, limit = limits.short) {
   const value = (fields[field] ?? "").replaceAll("\r\n", "\n").trim();
   if (value.length > limit) {
-    throw new Mistake(`${name}: escribe ${limit} caracteres como mucho.`);
+    throw new Mistake(name, `escribe ${limit} caracteres como mucho.`, field);
   }
   return value;
 }
@@ -33,7 +39,7 @@ function number(fields, field, name, unit) {
   const value = parse(written, decimals);
   if (value === null || value > limits[unit]) {
     const rule = decimals ? `con ${decimals} decimales como mucho y sin letras` : "sin decimales ni letras";
-    throw new Mistake(`${name}: escribe un número ${rule}, ${show(limits[unit], decimals)} como mucho.`);
+    throw new Mistake(name, `escribe un número ${rule}, ${show(limits[unit], decimals)} como mucho.`, field);
   }
   return value;
 }
@@ -45,7 +51,7 @@ function day(fields, field, name) {
   }
   const [first, last] = catalog.days;
   if (!/^\d{4}-\d\d-\d\d$/.test(written) || Number.isNaN(Date.parse(written)) || written < first || written >= last) {
-    throw new Mistake(`${name}: elige una fecha del calendario.`);
+    throw new Mistake(name, "elige una fecha del calendario.", field);
   }
   return written;
 }
@@ -62,7 +68,7 @@ export function vehicleOf(fields) {
     bought_on: day(fields, "bought_on", "Lo compraste el"),
   };
   if (!value.name) {
-    throw new Mistake("Nombre: escribe cómo llamas a este vehículo.");
+    throw new Mistake("Nombre", "escribe cómo llamas a este vehículo.", "name");
   }
   return value;
 }
@@ -80,7 +86,7 @@ export const notesOf = (fields) => ({ notes: text(fields, "notes", "Notas", limi
 export function partOf(fields) {
   const name = text(fields, "part", "Qué es");
   if (!name) {
-    throw new Mistake("Qué es: escribe el nombre del dato, por ejemplo «Aceite».");
+    throw new Mistake("Qué es", "escribe el nombre del dato, por ejemplo «Aceite».", "part");
   }
   return [name, text(fields, "detail", "Cuál lleva")];
 }
@@ -105,13 +111,13 @@ export function expenseOf(fields, kind, now = today()) {
     note: text(fields, "note", "Nota", limits.long),
   };
   if (!value.day || value.day > now) {
-    throw new Mistake("Fecha: elige hoy o un día anterior.");
+    throw new Mistake("Fecha", "elige hoy o un día anterior.", "day");
   }
   if (!value.cents && !isUpkeep) {
-    throw new Mistake("Importe: escribe cuánto has pagado.");
+    throw new Mistake("Importe", "escribe cuánto has pagado, por ejemplo 45,50.", "amount");
   }
   if (group === "unnamed" && !value.work) {
-    throw new Mistake("Qué es: escribe qué has pagado, por ejemplo «Informe del vehículo».");
+    throw new Mistake("Qué es", "escribe qué has pagado, por ejemplo «Informe del vehículo».", "work");
   }
   return value;
 }
@@ -137,6 +143,13 @@ export function doubt(value, others) {
     return "Ya hay un gasto posterior con menos kilómetros.";
   }
   return "";
+}
+
+// Works out what each liter costs, so that nobody has to write it.
+export function literPrice({ amount = "", units = "" }) {
+  const cents = parse(amount, DECIMALS.cents);
+  const hundredths = parse(units, DECIMALS.hundredths);
+  return cents && hundredths ? show(Math.round((cents * 1000) / hundredths), DECIMALS.price) : "";
 }
 
 const shown = (value, unit) => (value === null ? "" : show(value, DECIMALS[unit]));

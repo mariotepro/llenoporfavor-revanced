@@ -23,9 +23,13 @@ FOR_THE_APP = ("pages.session_data", SYNC_PAGE, READ_PAGE, PHOTO_PAGE, "pages.ph
 MAX_CHANGES = 20
 MAX_BASES = 100
 NO_READER = "Todavía no podemos leer fotos. Escribe los datos."
-NOT_PHOTOS = f"No podemos abrir esas fotos. Elige {MAX_PHOTOS} como mucho, o escribe los datos."
+NOT_PHOTOS = (
+    f"No podemos abrir esas fotos. Elige {MAX_PHOTOS} como mucho, o escribe los datos."
+)
 NOT_READ = "No hemos podido leer las fotos. Escribe los datos, o prueba otra vez."
-TOO_MANY_READ = "Hoy ya has leído muchas fotos. Escribe los datos, o vuelve a probar mañana."
+TOO_MANY_READ = (
+    "Hoy ya has leído muchas fotos. Escribe los datos, o vuelve a probar mañana."
+)
 SAVED, CONFLICT, WRONG = "saved", "conflict", "wrong"
 
 pages = Blueprint("pages", __name__)
@@ -78,20 +82,34 @@ def app(**_) -> str:
 @pages.get("/sesion")
 def session_data() -> Response:
     """Return who is asking, and the code that the changes have to bring."""
-    user = {"id": g.user["id"], "name": g.user["name"], "is_admin": bool(g.user["is_admin"])}
-    return jsonify(user=user, token=generate_csrf(), files=current_app.config["FILES_VERSION"])
+    user = {
+        "id": g.user["id"],
+        "name": g.user["name"],
+        "is_admin": bool(g.user["is_admin"]),
+    }
+    return jsonify(
+        user=user, token=generate_csrf(), files=current_app.config["FILES_VERSION"]
+    )
 
 
 @pages.post("/sincronizar")
 def synchronize() -> Response:
     """Save the changes of a phone, each on its own, and return all the data if the phone does not have them."""
     sent = request.get_json()
-    if not isinstance(sent, dict) or not isinstance(sent.get("changes"), list) or len(sent["changes"]) > MAX_CHANGES:
+    if (
+        not isinstance(sent, dict)
+        or not isinstance(sent.get("changes"), list)
+        or len(sent["changes"]) > MAX_CHANGES
+    ):
         abort(400)
     results = [result_of(change) for change in sent["changes"]]
     data = garage().everything(g.user["id"])
     digest = hashlib.sha256(json.dumps(data).encode()).hexdigest()
-    return jsonify(results=results, digest=digest, data=None if digest == sent.get("digest") else data)
+    return jsonify(
+        results=results,
+        digest=digest,
+        data=None if digest == sent.get("digest") else data,
+    )
 
 
 def result_of(change) -> str:
@@ -141,7 +159,9 @@ def photo(code: str) -> Response:
     data = garage().photo(g.user["id"], code)
     if data is None:
         abort(404)
-    return current_app.response_class(data, mimetype="image/jpeg", headers={"Cache-Control": "no-store"})
+    return current_app.response_class(
+        data, mimetype="image/jpeg", headers={"Cache-Control": "no-store"}
+    )
 
 
 @pages.post("/leer")
@@ -159,14 +179,18 @@ def read_photos(form) -> dict:
     if reader is None:
         raise CannotRead(NO_READER)
     photos = [photo.read() for photo in request.files.getlist("photos")]
-    if not 0 < len(photos) <= MAX_PHOTOS or not all(photo.startswith(JPEG_START) for photo in photos):
+    if not 0 < len(photos) <= MAX_PHOTOS or not all(
+        photo.startswith(JPEG_START) for photo in photos
+    ):
         raise CannotRead(NOT_PHOTOS)
     if not current_app.config["READINGS"].allow(str(g.user["id"])):
         raise CannotRead(TOO_MANY_READ)
     # They only help to read better, so strange ones do no harm.
     fuel, km = form.get("fuel", ""), form.get("km", "")
     try:
-        return reader.read(photos, fuel if fuel in records.FUELS else "", km if km.isdecimal() else "")
+        return reader.read(
+            photos, fuel if fuel in records.FUELS else "", km if km.isdecimal() else ""
+        )
     except CannotRead as reason:
         current_app.logger.warning("Photos not read: %s", reason)
         raise CannotRead(NOT_READ) from reason

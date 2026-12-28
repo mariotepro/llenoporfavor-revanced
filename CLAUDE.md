@@ -28,6 +28,8 @@ Además:
 - El importe y el símbolo del euro van siempre en la misma línea.
 - Toda acción se ve como un botón, nunca como un enlace de texto.
 - Los textos que escribe el usuario pueden ser largos: nada se solapa ni se sale de la pantalla.
+- El rojo es para el botón de apuntar, lo urgente y los errores. Lo elegido o en uso va en blanco.
+- Los avisos salen justo encima de la barra de abajo. Lo que falla en un campo se dice junto a ese campo.
 - Las animaciones duran menos de 300 ms y respetan `prefers-reduced-motion`.
 
 ## Código

@@ -5,8 +5,8 @@ import { newCode, NOTHING } from "./copy.js";
 import { h, icon, spoken } from "./dom.js";
 import { show } from "./figures.js";
 import { inspectionOf, insuranceOf, notesOf, partOf, vehicleOf } from "./forms.js";
-import { bigInput, deletion, plateInput, row } from "./parts.js";
-import { complain, problemLine, suggestions, vehicleChange } from "./saving.js";
+import { ask, bigInput, deletion, field, plateInput } from "./parts.js";
+import { complain, suggestions, vehicleChange } from "./saving.js";
 
 const EMPTY_VEHICLE = {
   name: "",
@@ -33,6 +33,8 @@ const PARTS = [
   "Filtro de aceite",
   "Pastillas de freno",
 ];
+
+const BOUGHT = "Los gastos de antes se guardan, pero no suman. Si no pones fecha, suman todos.";
 
 /* The data of the vehicle */
 
@@ -69,21 +71,16 @@ function vehicleFields(v, km) {
   const fuels = catalog.fuels.map((fuel) =>
     h("label.pill", {}, h("input", { type: "radio", name: "fuel", value: fuel, checked: fuel === v.fuel }), fuel),
   );
-  const name = { name: "name", value: v.name, maxlength: limits.name, placeholder: "Por ejemplo, Passat" };
+  const name = { name: "name", value: v.name, maxlength: limits.name, required: true };
+  const plate = plateInput({ name: "plate", value: v.plate, maxlength: limits.plate });
+  const odometer = bigInput({ name: "km", value: km, inputmode: "numeric" }, "km");
   return [
     drawingFields(v),
-    h("label.title", {}, "Nombre", h("input", { ...name, required: true, autocomplete: "off" })),
-    h("label.centered", {}, "Matrícula", plateInput({ name: "plate", value: v.plate, maxlength: limits.plate })),
-    h(
-      "label.centered",
-      {},
-      "Kilómetros",
-      bigInput({ name: "km", value: km, placeholder: "0", inputmode: "numeric" }, "km"),
-      h("small", {}, "Se ponen al día con cada gasto."),
-    ),
+    field("Nombre", name, { hint: "Por ejemplo, Passat" }),
+    h("div.centered", {}, ask("Matrícula (opcional)", null, plate)),
+    h("div.centered", {}, ask("Kilómetros (opcional)", "Se ponen al día con cada gasto.", odometer)),
     h("fieldset", {}, h("legend", {}, "Combustible"), h("div.pills", {}, fuels)),
-    h("div.rows", {}, row("Lo compraste el", { type: "date", name: "bought_on", value: v.bought_on })),
-    h("small", {}, "Los gastos de antes se guardan, pero no suman. Si no pones fecha, suman todos."),
+    field("Lo compraste el (opcional)", { type: "date", name: "bought_on", value: v.bought_on }, { hint: BOUGHT }),
   ];
 }
 
@@ -95,7 +92,6 @@ export function editVehicle({ vehicles, params: [code], actions }) {
   const isNew = !saved;
   const vehicle = saved ?? { ...EMPTY_VEHICLE, code: newCode(), version: NOTHING };
   const km = saved?.last_km ? show(saved.last_km) : "";
-  const problem = problemLine();
   const page = `/vehiculos/${vehicle.code}`;
   const submit = async (event) => {
     event.preventDefault();
@@ -104,18 +100,18 @@ export function editVehicle({ vehicles, params: [code], actions }) {
       const value = vehicleOf(typed);
       // What comes from an expense goes away with it, so it is only kept here if somebody writes it.
       const fields = typed.km === km ? { ...value, km: vehicle.km } : value;
-      await actions.save([vehicleChange(vehicle, fields)]);
-      actions.go(page, isNew ? "Vehículo guardado." : "Cambios guardados.");
+      const undo = await actions.save([vehicleChange(vehicle, fields)]);
+      await (isNew ? actions.go(page, "Vehículo guardado.") : actions.go(page, "Cambios guardados.", undo));
     } catch (error) {
-      complain(problem, error);
+      complain(error, event.target);
     }
   };
   const remove = async () => {
     try {
       await actions.save([{ ...vehicleChange(vehicle), value: null }]);
-      actions.go("/vehiculos", "Vehículo borrado.");
+      await actions.go("/vehiculos", "Vehículo borrado.");
     } catch (error) {
-      complain(problem, error);
+      complain(error);
     }
   };
   const warning = saved && `Se borrarán ${saved.name} y todos sus gastos (${saved.uses}).`;
@@ -123,8 +119,9 @@ export function editVehicle({ vehicles, params: [code], actions }) {
     title: isNew ? "Añadir vehículo" : "Datos del vehículo",
     back: isNew ? "/vehiculos" : page,
     isForm: true,
+    isLost: true,
     body: [
-      h("form", { submit }, vehicleFields(vehicle, km), problem, h("div.foot", {}, h("button", {}, "Guardar vehículo"))),
+      h("form", { submit, novalidate: true }, vehicleFields(vehicle, km), h("div.foot", {}, h("button", {}, "Guardar vehículo"))),
       saved && deletion("Borrar vehículo", warning, remove),
     ],
   };
@@ -134,13 +131,12 @@ export function editVehicle({ vehicles, params: [code], actions }) {
 
 // Opens a window to change something of the vehicle. "read" returns the new fields from what is written.
 function openWindow({ vehicle, actions, title, fields, read, removal }) {
-  const problem = problemLine();
   const save = async (changed, notice) => {
     try {
-      await actions.save([vehicleChange(vehicle, changed())]);
-      await actions.stay(notice);
+      const undo = await actions.save([vehicleChange(vehicle, changed())]);
+      await actions.stay(notice, undo);
     } catch (error) {
-      complain(problem, error);
+      complain(error, form);
     }
   };
   const submit = (event) => {
@@ -150,34 +146,28 @@ function openWindow({ vehicle, actions, title, fields, read, removal }) {
   };
   const remove = () => void save(() => removal.fields, removal.notice);
   const shut = h("button.tool", { type: "button", click: () => dialog.close() }, icon("close"), spoken("Cerrar sin guardar"));
-  const dialog = h(
-    "dialog",
-    { "aria-label": title, close: () => dialog.remove() },
-    h(
-      "form",
-      { submit },
-      h("div.top", {}, h("h2", {}, title), shut),
-      fields,
-      problem,
-      h("button", {}, "Guardar"),
-      removal && h("button.danger", { type: "button", click: remove }, removal.label),
-    ),
+  const form = h(
+    "form",
+    { submit, novalidate: true },
+    h("div.top", {}, h("h2", {}, title), shut),
+    fields,
+    h("button", {}, "Guardar"),
+    removal && h("button.danger", { type: "button", click: remove }, removal.label),
   );
+  const dialog = h("dialog", { "aria-label": title, close: () => dialog.remove() }, form);
   // Inside the screen, so that it goes away with it.
   document.querySelector("main").append(dialog);
   dialog.showModal();
 }
 
-const dueField = (name, value) => h("label.title", {}, "Vence el", h("input", { type: "date", name, value }));
+const dueField = (name, value) => field("Vence el", { type: "date", name, value });
 
 export function changeInsurance(vehicle, actions) {
   const maxlength = catalog.limits.short;
-  const field = (label, name) =>
-    h("label", {}, label, h("input", { name, value: vehicle[name], maxlength, autocomplete: "off" }));
   const fields = [
     dueField("insurance_due", vehicle.insurance_due),
-    field("Aseguradora", "insurer"),
-    field("Póliza", "policy"),
+    field("Aseguradora (opcional)", { name: "insurer", value: vehicle.insurer, maxlength }),
+    field("Póliza (opcional)", { name: "policy", value: vehicle.policy, maxlength }),
   ];
   openWindow({ vehicle, actions, title: "Seguro", fields, read: insuranceOf });
 }
@@ -197,10 +187,10 @@ export function changePart(vehicle, actions, position = vehicle.parts.length) {
   const { parts } = vehicle;
   const [name, detail] = parts[position] ?? ["", ""];
   const isNew = position === parts.length;
-  const common = { maxlength: catalog.limits.short, autocomplete: "off" };
+  const maxlength = catalog.limits.short;
   const fields = [
-    h("label", {}, "Qué es", h("input", { ...common, name: "part", value: name, required: true, placeholder: "Bombillas", list: "known" })),
-    h("label.title", {}, "Cuál lleva", h("input", { ...common, name: "detail", value: detail, placeholder: "H4" })),
+    field("Qué es", { maxlength, name: "part", value: name, required: true, list: "known" }, { hint: "Por ejemplo, bombillas" }),
+    field("Cuál lleva", { maxlength, name: "detail", value: detail }, { hint: "Por ejemplo, H4" }),
     suggestions("known", PARTS),
   ];
   const removal = { label: "Borrar dato", notice: "Dato borrado.", fields: { parts: parts.toSpliced(position, 1) } };

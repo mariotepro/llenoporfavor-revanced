@@ -19,14 +19,19 @@ def test_compose_installs_this_version():
     assert f"/llenoporfavor:{web.VERSION}\n" in (ROOT / "compose.yaml").read_text()
 
 
-@pytest.mark.parametrize("path", ["/entrar", "/no-existe", "/manifest.json", "/static/style.css"])
+@pytest.mark.parametrize(
+    "path", ["/entrar", "/no-existe", "/manifest.json", "/static/style.css"]
+)
 def test_every_answer_is_protected(client, path):
     headers = client.get(path).headers
     for name, value in web.SECURITY_HEADERS.items():
         assert headers[name] == value
 
 
-@pytest.mark.parametrize(("path", "kept_out"), [("/entrar", True), ("/no-existe", True), ("/static/style.css", False)])
+@pytest.mark.parametrize(
+    ("path", "kept_out"),
+    [("/entrar", True), ("/no-existe", True), ("/static/style.css", False)],
+)
 def test_only_pages_are_kept_out_of_the_caches(client, path, kept_out):
     assert (client.get(path).headers["Cache-Control"] == "no-store") is kept_out
 
@@ -40,9 +45,15 @@ def test_static_files_change_address_with_their_content(client):
 
 def test_the_font_is_not_asked_for_again(client):
     address = re.search(r'preload" href="([^"]+)"', client.get("/entrar").text)[1]
-    assert address.removeprefix("/static/") in (web.STATIC_FOLDER / "style.css").read_text()
+    assert (
+        address.removeprefix("/static/")
+        in (web.STATIC_FOLDER / "style.css").read_text()
+    )
     assert "immutable" in client.get(address).headers["Cache-Control"]
-    assert "immutable" not in client.get("/static/doto.woff2?v=other").headers["Cache-Control"]
+    assert (
+        "immutable"
+        not in client.get("/static/doto.woff2?v=other").headers["Cache-Control"]
+    )
     assert "immutable" not in client.get("/sw.js?v=1").headers["Cache-Control"]
 
 
@@ -66,11 +77,18 @@ def test_other_errors_have_a_page_too(client):
     assert web.OTHER_ERROR[0] in answer.text
 
 
-@pytest.mark.parametrize(("size", "status"), [(web.MAX_BODY_BYTES, 200), (web.MAX_BODY_BYTES + 1, 413)])
+@pytest.mark.parametrize(
+    ("size", "status"), [(web.MAX_BODY_BYTES, 200), (web.MAX_BODY_BYTES + 1, 413)]
+)
 def test_the_size_of_what_is_sent_has_a_limit(app, client, monkeypatch, size, status):
     app.config["WTF_CSRF_ENABLED"] = False
     monkeypatch.setattr(accounts, "PUBLIC", ("echo",))
-    app.add_url_rule("/echo", "echo", view_func=lambda: str(len(request.get_data())), methods=["POST"])
+    app.add_url_rule(
+        "/echo",
+        "echo",
+        view_func=lambda: str(len(request.get_data())),
+        methods=["POST"],
+    )
     assert client.post("/echo", data=b"x" * size).status_code == status
 
 
@@ -88,7 +106,9 @@ def test_running_the_file_serves_the_website(monkeypatch, tmp_path):
     monkeypatch.setenv("LLENO_DB", str(tmp_path / "lleno.db"))
     monkeypatch.setenv("LLENO_KEY", "only for the tests")
     served = []
-    monkeypatch.setattr(waitress, "serve", lambda app, **options: served.append(options))
+    monkeypatch.setattr(
+        waitress, "serve", lambda app, **options: served.append(options)
+    )
     runpy.run_path(str(ROOT / "web.py"), run_name="__main__")
     assert served == [
         {

@@ -91,18 +91,34 @@ def test_a_wrong_expense(wrong):
 
 
 def test_the_limits_are_allowed():
-    assert records.vehicle({**CAR, "name": "x" * 30, "km": 9_999_999, "parts": [["x" * 80, ""]] * 40})
-    assert records.expense({**TOLL, "cents": 100_000_000, "day": ago(-1), "note": "x" * 2000})
-    assert records.expense({**TOLL, "kind": "neumaticos", "cents": 0, "work": "Cambio de ruedas"})
+    assert records.vehicle(
+        {**CAR, "name": "x" * 30, "km": 9_999_999, "parts": [["x" * 80, ""]] * 40}
+    )
+    assert records.expense(
+        {**TOLL, "cents": 100_000_000, "day": ago(-1), "note": "x" * 2000}
+    )
+    assert records.expense(
+        {**TOLL, "kind": "neumaticos", "cents": 0, "work": "Cambio de ruedas"}
+    )
 
 
 def test_the_fields_of_other_kinds_are_emptied():
     saved = records.expense({**FULL, "kind": "peaje", "work": "Aceite"})
-    assert (saved["hundredths"], saved["price"], saved["is_full"], saved["work"]) == (None, None, False, "")
+    assert (saved["hundredths"], saved["price"], saved["is_full"], saved["work"]) == (
+        None,
+        None,
+        False,
+        "",
+    )
 
 
 def test_another_expense_keeps_what_it_was():
-    assert records.expense({**TOLL, "kind": "otro", "work": "Informe del vehículo"})["work"] == "Informe del vehículo"
+    assert (
+        records.expense({**TOLL, "kind": "otro", "work": "Informe del vehículo"})[
+            "work"
+        ]
+        == "Informe del vehículo"
+    )
 
 
 def test_everything_has_its_drawing():
