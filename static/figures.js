@@ -19,6 +19,7 @@ const SHORT_MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "s
 const GROUPED = /^\d{1,3}(\.\d{3})+$/;
 const NUMBER = /^(\d{1,9})(?:[.,](\d{1,3}))?$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
+export const MONTH_DAYS = 30;
 export const YEAR_DAYS = 365;
 const CHART_MONTHS = 6;
 export const CHART_DOTS = 8;
@@ -97,6 +98,11 @@ export function addUp(expenses, field) {
     sums.set(expense[field], (sums.get(expense[field]) ?? 0) + expense.cents);
   }
   return [...sums].sort((a, b) => b[1] - a[1]);
+}
+
+// Returns what was paid in the last days, today included.
+export function spentIn(expenses, days, now = today()) {
+  return total(expenses.filter(({ day }) => day <= now && daysLeft(day, now) > -days));
 }
 
 export function previousMonth(month, back = 1) {

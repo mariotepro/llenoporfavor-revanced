@@ -155,6 +155,13 @@ def test_previous_month(figures, month, back, previous):
     assert figures("previousMonth", month, back) == previous
 
 
+def test_what_was_spent_lately(figures):
+    days = ("2027-01-15", "2026-12-17", "2026-12-16", "2026-01-16", "2026-01-15", "2027-01-16")
+    fills = [expense(day, 10**index) for index, day in enumerate(days)]
+    assert [figures("spentIn", fills, length, "2027-01-15") for length in (30, 365)] == [11, 1111]
+    assert figures("spentIn", [expense(is_before=True)], 365, NOW) == 0
+
+
 def test_chart(figures):
     drawn = figures("chart", [expense(cents=8001), expense("2026-12-31", 100), expense("2026-07-31", 999999)], NOW)
     assert [column["name"] for column in drawn["columns"]] == ["ago", "sept", "oct", "nov", "dic", "ene"]

@@ -1306,8 +1306,26 @@ def test_a_change_is_undone(phone):
 def test_the_notices_are_just_above_the_bar(phone):
     phone.goto("/")
     write_toll(phone, "6,40")
+    # The screen is drawn again once the expense is sent.
+    all_sent(phone)
     notice, bar = (phone.locator(one).bounding_box() for one in (".notice", "nav"))
     assert 0 <= bar["y"] - notice["y"] - notice["height"] < 20
+    leave = phone.get_by_role("button", name="Quitar aviso")
+    size = leave.bounding_box()
+    assert min(size["width"], size["height"]) >= 44
+    leave.click()
+    expect(phone.locator(".notice")).to_have_count(0)
+    # It only takes the notice away: what was saved stays.
+    expect(phone.get_by_role("link", name="Peaje")).to_be_visible()
+
+
+def test_the_pencil_is_on_the_right(phone):
+    phone.goto("/vehiculos")
+    phone.get_by_role("link", name="Passat").click()
+    pencil = phone.get_by_role("link", name="Cambiar los datos del vehículo").bounding_box()
+    title = phone.get_by_role("heading", name="Passat").bounding_box()
+    assert title["x"] + title["width"] <= pencil["x"]
+    assert pencil["x"] + pencil["width"] > 320 - 24
 
 
 def test_leaving_a_form_asks_first(phone):
@@ -1366,6 +1384,8 @@ def test_the_figures_say_what_has_changed(phone):
         fill_tank(phone, "70", liters, "2000", today)
         phone.goto("/estadisticas")
         expect(phone.get_by_role("heading", name=title)).to_be_visible()
+        # With only one fuel, its cost is the total.
+        expect(phone.get_by_role("heading", name="Coste")).to_have_count(1)
         expect(phone.get_by_role("link", name="Passat").first).to_contain_text("L cada 100")
         assert phone.evaluate("document.documentElement.scrollWidth") == 320
         phone.goto("/gastos")
@@ -1386,7 +1406,8 @@ def test_the_price_of_the_pump_is_shown_as_it_was(phone):
     phone.get_by_role("button", name="Guardar gasto").click()
     expect(phone.get_by_role("status")).to_contain_text("Gasto guardado.")
     phone.goto("/estadisticas")
-    expect(phone.locator(".big").first).to_have_text(re.compile(r"1,199\s€"))
+    liter = phone.locator(".card", has=phone.get_by_role("heading", name="El último litro costó"))
+    expect(liter.locator(".big")).to_have_text(re.compile(r"1,199\s€"))
 
 
 def refuel(phone, *fills):
@@ -1547,9 +1568,14 @@ def test_each_fuel_has_its_own_price(phone):
     fill_tank(phone, "80", "50", "1000", today - timedelta(days=1))
     fill_tank(phone, "12", "10", "500", today, "Scooter")
     phone.goto("/estadisticas")
-    for fuel, price, vehicle in (("Gasolina", "1,600", "Passat"), ("Diésel", "1,200", "Scooter")):
+    cost = phone.locator(".card", has=phone.get_by_role("heading", name="Coste total"))
+    expect(cost.locator(".big")).to_have_text([re.compile("92,00"), re.compile("92,00")])
+    for fuel, spent, price, vehicle in (
+        ("Gasolina", "80,00", "1,600", "Passat"),
+        ("Diésel", "12,00", "1,200", "Scooter"),
+    ):
         section = phone.locator("section", has=phone.get_by_role("heading", name=fuel, exact=True))
-        expect(section.locator(".big")).to_have_text(re.compile(rf"{price}\s€"))
+        expect(section.locator(".big")).to_have_text([re.compile(one) for one in (spent, spent, rf"{price}\s€")])
         expect(section).to_contain_text(vehicle)
     expect(phone.get_by_role("heading", name="El litro ha")).to_have_count(0)
 

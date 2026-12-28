@@ -11,12 +11,15 @@ import {
   euros,
   literPrices,
   matches,
+  MONTH_DAYS,
   show,
   showDay,
   showMonth,
+  spentIn,
   today,
   total,
   versusLastMonth,
+  YEAR_DAYS,
 } from "./figures.js";
 import { changeInspection, changeInsurance, changeNotes, changePart } from "./garage.js";
 import {
@@ -263,19 +266,37 @@ function history(title, expenses, vehicles) {
   return expenses.length > 0 && h("section", {}, h("h2", {}, title), expenseList(expenses, vehicles));
 }
 
+function fuelCost(title, fills) {
+  const periods = [
+    ["Últimos 30 días", MONTH_DAYS],
+    ["Últimos 12 meses", YEAR_DAYS],
+  ];
+  const figures = periods.map(([name, days]) => h("div", {}, h("p", {}, name), big(euros(spentIn(fills, days)))));
+  return card(h("h2", {}, title), h("div.costs", {}, figures));
+}
+
 // A liter of one fuel says nothing about the price of another.
 function byFuel(fills, expenses, vehicles) {
+  const used = new Set(vehicles.filter((v) => fills.some((e) => e.vehicle === v.code)).map((v) => v.fuel));
   return catalog.fuels.map((fuel) => {
     const users = vehicles.filter((v) => v.fuel === fuel && fills.some((e) => e.vehicle === v.code));
     const own = fills.filter((e) => users.some((v) => v.code === e.vehicle));
-    return own.length > 0 && h("section", {}, h("h2", {}, fuel), usedList(expenses, users), literCard(own, users));
+    return own.length > 0 && h(
+      "section",
+      {},
+      h("h2", {}, fuel),
+      // With only one fuel, it would be the total again.
+      used.size > 1 && fuelCost("Coste", own),
+      usedList(expenses, users),
+      literCard(own, users),
+    );
   });
 }
 
 function fuelFigures(expenses, vehicles) {
   const fills = only(expenses, ["repostaje"]);
   return [
-    fills.length ? byFuel(fills, expenses, vehicles) : quiet(NO_REFUELINGS),
+    fills.length ? [fuelCost("Coste total", fills), byFuel(fills, expenses, vehicles)] : quiet(NO_REFUELINGS),
     chartCard(fills),
     byVehicle(fills, vehicles),
     history("Repostajes", fills, vehicles),
