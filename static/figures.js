@@ -160,7 +160,7 @@ export function per100Km(trips) {
   return show(Math.round((used * 10) / km), 1);
 }
 
-// Returns what the last liter cost, and the first one of the same vehicle in a year. The latest expenses go first.
+// Returns what the last liter cost, and the first one in a year. All have to be of the same fuel, the latest first.
 export function literPrices(fills, now = today()) {
   const measured = paid(fills).filter((e) => (e.price || (e.hundredths && e.cents)) && daysLeft(e.day, now) > -YEAR_DAYS);
   const prices = measured.map(({ day, vehicle, price, cents, hundredths }) => ({
