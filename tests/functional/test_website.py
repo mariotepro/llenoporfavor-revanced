@@ -700,8 +700,8 @@ def all_sent(page, refused=0):
     """Wait until the server has everything of this phone, except the changes that it has to refuse."""
     waiting = """async () => {
         const { readCopy, unsentPhotos } = await import("/static/store.js");
-        const { changes, expenses } = await readCopy();
-        const used = new Set(expenses.flatMap((expense) => expense.photos));
+        const { changes, expenses, vehicles } = await readCopy();
+        const used = new Set([...expenses.flatMap((expense) => expense.photos), ...vehicles.map(({ photo }) => photo)]);
         const photos = (await unsentPhotos()).filter(({ code }) => used.has(code));
         return [...changes, ...photos].map((one) => Boolean(one.problem));
     }"""
@@ -1366,7 +1366,7 @@ def test_the_figures_say_what_has_changed(phone):
         fill_tank(phone, "70", liters, "2000", today)
         phone.goto("/estadisticas")
         expect(phone.get_by_role("heading", name=title)).to_be_visible()
-        expect(phone.get_by_role("heading", name="Passat gasta")).to_be_visible()
+        expect(phone.get_by_role("link", name="Passat").first).to_contain_text("L cada 100")
         assert phone.evaluate("document.documentElement.scrollWidth") == 320
         phone.goto("/gastos")
         phone.get_by_role("link", name="Repostaje").first.click()
@@ -1387,6 +1387,154 @@ def test_the_price_of_the_pump_is_shown_as_it_was(phone):
     expect(phone.get_by_role("status")).to_contain_text("Gasto guardado.")
     phone.goto("/estadisticas")
     expect(phone.locator(".big").first).to_have_text(re.compile(r"1,199\s€"))
+
+
+def refuel(phone, *fills):
+    """Save the refuelings of the only vehicle: how many days ago, euro cents, hundredths of a liter and kilometers."""
+    phone.evaluate(
+        """async (fills) => {
+            const { change, newCode, view } = await import("/static/copy.js");
+            const { updateCopy } = await import("/static/store.js");
+            const empty = { price: null, work: "", place: "", note: "", photos: [] };
+            await updateCopy((copy) => {
+                const [{ code: vehicle }] = view(copy).vehicles;
+                for (const [day, cents, hundredths, km, is_full] of fills) {
+                    const value = { ...empty, vehicle, kind: "repostaje", day, cents, hundredths, km, is_full };
+                    change(copy, { type: "expense", code: newCode(), value, seen: "" });
+                }
+            });
+        }""",
+        [[(figures.today() - timedelta(days=ago)).isoformat(), *rest] for ago, *rest in fills],
+    )
+
+
+def open_costs(phone):
+    """Go from the vehicle to what it uses and costs."""
+    phone.goto("/vehiculos")
+    phone.get_by_role("link", name="Passat").click()
+    phone.get_by_role("link", name="Ver consumo y costes").click()
+    expect(phone.get_by_role("heading", name="Consumo y costes")).to_be_visible()
+
+
+def test_what_a_vehicle_uses_and_costs(phone):
+    usual = [(80 - 10 * i, 8000, 5000, 1000 * (i + 1), True) for i in range(6)]
+    refuel(phone, *usual, (20, 11200, 7000, 7000, True), (10, 4000, 2500, 7500, False), (9, 4000, None, 8000, True))
+    open_costs(phone)
+    cost = phone.locator(".card", has=phone.get_by_role("heading", name="Cada kilómetro te cuesta"))
+    expect(cost).to_contain_text(re.compile(r"0,08\s€"))
+    expect(cost).to_contain_text(re.compile(r"592,00\s€ en 7\.000\skm"))
+    expect(cost).to_contain_text("Aún no hay un año de datos")
+    used = phone.locator(".card", has=phone.get_by_role("heading", name="Gasta de media"))
+    expect(used).to_contain_text(re.compile(r"5,3\sL"))
+    fills = phone.locator(".fill")
+    expect(fills).to_have_count(6)
+    expect(fills.nth(0)).to_contain_text("Sin litros")
+    expect(fills.nth(1)).to_contain_text("Sin llenar")
+    expect(fills.nth(2)).to_contain_text(re.compile(r"Un 40\s% más de lo normal"))
+    phone.get_by_role("button", name="Ver los 9 repostajes").click()
+    expect(fills).to_have_count(9)
+    expect(fills.nth(6)).to_be_focused()
+    expect(fills.nth(8)).to_contain_text("Desde aquí empezamos a contar.")
+    assert phone.evaluate("document.documentElement.scrollWidth") == 320
+    phone.get_by_text("Ver cómo lo calculamos").click()
+    expect(phone.get_by_text("sin contar la compra")).to_be_visible()
+    fills.nth(2).click()
+    expect(phone.locator(".paid")).to_contain_text("112,00")
+
+
+def test_the_charts_tell_each_refueling(phone):
+    refuel(phone, *((60 - 10 * i, 8000 + 100 * i, 5000, 1000 * (i + 1), True) for i in range(5)))
+    open_costs(phone)
+    said, chart = phone.locator(".said"), phone.get_by_role("slider")
+    expect(said).to_contain_text(re.compile(r"5,0\sL cada 100\skm"))
+    phone.get_by_role("button", name="Precio").click()
+    expect(said).to_contain_text(re.compile(r"1,680\s€ el litro"))
+    box = chart.bounding_box()
+    chart.click(position={"x": 5, "y": box["height"] / 2})
+    expect(said).to_contain_text(re.compile(r"1,600\s€ el litro"))
+    chart.press("ArrowRight")
+    expect(said).to_contain_text(re.compile(r"1,620\s€ el litro"))
+    expect(chart).to_have_attribute("aria-valuetext", re.compile("1,620"))
+    phone.get_by_role("button", name="Kilómetros").click()
+    expect(phone.locator(".chart")).to_contain_text("1.000")
+    expect(phone.get_by_role("button", name="Kilómetros")).to_have_attribute("aria-pressed", "true")
+
+
+def test_without_refuelings_it_says_what_is_missing(phone):
+    phone.goto("/vehiculos")
+    phone.get_by_role("link", name="Passat").click()
+    expect(phone.get_by_text("apunta dos depósitos llenos")).to_be_visible()
+    phone.goto(f"{phone.url}/costes")
+    expect(phone.get_by_role("heading", name="Todavía faltan datos")).to_be_visible()
+    phone.get_by_role("link", name="Apuntar repostaje").click()
+    expect(phone.get_by_role("heading", name="Repostaje")).to_be_visible()
+    phone.goto("/vehiculos/otro/costes")
+    expect(phone.get_by_role("heading", name="Esto ya no está")).to_be_visible()
+
+
+def seen_picture(page, count=1):
+    """Check that the photos of the vehicles can be seen."""
+    pictures = page.locator("img.picture")
+    expect(pictures).to_have_count(count)
+    for index in range(count):
+        expect(pictures.nth(index)).to_have_js_property("complete", True)
+        expect(pictures.nth(index)).not_to_have_js_property("naturalWidth", 0)
+
+
+def test_the_photo_of_a_vehicle(travelers, photo):
+    here, there = travelers(), travelers()
+    set_offline(here, True)
+    here.goto("/vehiculos")
+    here.get_by_role("link", name="Passat").click()
+    here.get_by_label("Añadir foto").set_input_files({**photo, "buffer": b"text"})
+    expect(here.get_by_role("alert")).to_contain_text("No podemos abrir esa foto.")
+    here.get_by_label("Añadir foto").set_input_files(photo)
+    expect(here.get_by_role("status")).to_contain_text("Foto guardada.")
+    expect(here.get_by_role("img", name="Foto de Passat")).to_be_visible()
+    seen_picture(here)
+    here.goto("/vehiculos")
+    seen_picture(here)
+    set_offline(here, False)
+    all_sent(here)
+    there.goto("/vehiculos")
+    seen_picture(there)
+    there.get_by_role("link", name="Passat").click()
+    seen_picture(there)
+    there.get_by_role("button", name="Cambiar foto").click()
+    there.get_by_label("Elegir otra foto").set_input_files(photo)
+    expect(there.get_by_role("dialog")).to_have_count(0)
+    seen_picture(there)
+    there.get_by_role("button", name="Cambiar foto").click()
+    there.get_by_role("button", name="Quitar foto").click()
+    expect(there.get_by_role("status")).to_contain_text("Foto quitada.")
+    seen_picture(there, 0)
+    all_sent(there)
+    left_photos(there, 0)
+
+
+def test_a_photo_of_a_vehicle_that_cannot_be_seen(travelers, photo):
+    here, there = travelers(), travelers()
+    here.goto("/vehiculos")
+    here.get_by_role("link", name="Passat").click()
+    here.get_by_label("Añadir foto").set_input_files(photo)
+    expect(here.get_by_role("status")).to_contain_text("Foto guardada.")
+    all_sent(here)
+    there.route("**/fotos/*", lambda route: route.abort())
+    there.goto("/vehiculos")
+    seen_picture(there, 0)
+    there.get_by_role("link", name="Passat").click()
+    expect(there.get_by_text("Hace falta cobertura para verla")).to_be_visible()
+    expect(there.get_by_role("button", name="Cambiar foto")).to_be_visible()
+
+
+def test_a_photo_of_a_vehicle_that_does_not_fit(phone, photo):
+    phone.goto("/vehiculos")
+    phone.get_by_role("link", name="Passat").click()
+    expect(phone.get_by_label("Añadir foto")).to_be_attached()
+    phone.evaluate("() => { IDBObjectStore.prototype.put = () => { throw new Error('Full'); }; }")
+    phone.get_by_label("Añadir foto").set_input_files(photo)
+    expect(phone.get_by_role("alert")).to_contain_text("No hemos podido guardarlo")
+    seen_picture(phone, 0)
 
 
 def test_each_fuel_has_its_own_price(phone):

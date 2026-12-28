@@ -8,8 +8,9 @@
   <li><strong>Tus dispositivos:</strong> cuándo entraste en cada uno y cuándo lo usaste por última vez. Si pasas {{ session_days }} días sin usar la app, tendrás que volver a entrar.</li>
   <li><strong>Tus vehículos y tus gastos:</strong> los datos que escribes o confirmas, hasta que los borras. El administrador no puede verlos desde la app, pero quien controla el servidor sí puede abrir los archivos.</li>
   <li><strong>Las fotos de tus gastos:</strong> se guardan en el servidor con el gasto, hasta que las quitas o borras el gasto. Una factura puede llevar tu nombre, tu dirección o tu DNI: tápalos antes si no quieres guardarlos. La app quita el lugar donde se hizo la foto.</li>
+  <li><strong>La foto de cada vehículo:</strong> si la añades, se guarda en el servidor hasta que la quitas o borras el vehículo. No se envía a nadie más. La app quita el lugar donde se hizo.</li>
   {% if can_read %}
-  <li><strong>La lectura de las fotos:</strong> si eliges leerlas, la app las envía a Anthropic, la empresa de Claude, para leerlas. Con ellas van la fecha, el combustible del vehículo y sus últimos kilómetros. Anthropic dice que borra lo que recibe en 30 días como mucho, salvo que la ley o sus normas de uso le hagan guardarlo más tiempo. Si no quieres enviar nada, apunta los gastos a mano.</li>
+  <li><strong>La lectura de las fotos de tus gastos:</strong> si eliges leerlas, la app las envía a Anthropic, la empresa de Claude, para leerlas. Con ellas van la fecha, el combustible del vehículo y sus últimos kilómetros. Anthropic dice que borra lo que recibe en 30 días como mucho, salvo que la ley o sus normas de uso le hagan guardarlo más tiempo. Si no quieres enviar nada, apunta los gastos a mano.</li>
   {% endif %}
   <li><strong>Los accesos:</strong> durante {{ access_days }} días, cuándo y desde qué dirección de internet se entra, se falla al entrar, se crea una cuenta, se invita a alguien o se cambia una contraseña.</li>
 </ul>

@@ -45,6 +45,8 @@ def test_what_the_app_does_not_know_is_left_out():
         {"km": -1},
         {"km": 10_000_000},
         {"bought_on": "ayer"},
+        {"photo": None},
+        {"photo": "x" * 41},
         {"insurance_due": "mañana"},
         {"insurance_due": 20270101},
         {"insurance_due": "20270101"},

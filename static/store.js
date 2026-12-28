@@ -112,7 +112,7 @@ export async function keepAnswer(id, answer) {
 
 export const forgetPhotos = (id) => ask(PHOTOS, (store) => store.delete(id), "readwrite");
 
-// Keeps a photo of an expense until the server has it.
+// Keeps a photo of an expense or a vehicle until the server has it.
 export async function keepPhoto(code, blob) {
   const photo = { id: UNSENT + code, user: currentUser(), at: Date.now(), code, bytes: await bytesOf(blob) };
   await ask(PHOTOS, (store) => store.put(photo), "readwrite");
@@ -141,7 +141,7 @@ export async function unsentPhotos() {
   return all.filter((photo) => photo.user === currentUser() && !photo.isRefused);
 }
 
-// Forgets the photos that no expense has any more. A photo is kept before its expense, so the unsent ones wait for a day.
+// Forgets the photos that nothing has any more. A photo is kept before its expense or its vehicle, so the unsent ones wait for a day.
 export async function forgetUnusedPhotos(used) {
   // Only the names, because all the photos together may not fit in the memory.
   const ids = await ask(PHOTOS, (store) => store.getAllKeys(IDBKeyRange.lowerBound(UNSENT)));

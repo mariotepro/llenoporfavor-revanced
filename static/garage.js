@@ -2,10 +2,10 @@
 
 import { catalog } from "./catalog.js";
 import { newCode, NOTHING } from "./copy.js";
-import { h, icon, spoken } from "./dom.js";
+import { h, icon } from "./dom.js";
 import { show } from "./figures.js";
 import { inspectionOf, insuranceOf, notesOf, partOf, vehicleOf } from "./forms.js";
-import { ask, bigInput, deletion, field, plateInput } from "./parts.js";
+import { ask, bigInput, deletion, field, openDialog, plateInput } from "./parts.js";
 import { complain, suggestions, vehicleChange } from "./saving.js";
 
 const EMPTY_VEHICLE = {
@@ -22,6 +22,7 @@ const EMPTY_VEHICLE = {
   policy: "",
   parts: [],
   notes: "",
+  photo: "",
 };
 const PARTS = [
   "Aceite",
@@ -145,19 +146,14 @@ function openWindow({ vehicle, actions, title, fields, read, removal }) {
     void save(() => read(typed), "Cambios guardados.");
   };
   const remove = () => void save(() => removal.fields, removal.notice);
-  const shut = h("button.tool", { type: "button", click: () => dialog.close() }, icon("close"), spoken("Cerrar sin guardar"));
   const form = h(
     "form",
     { submit, novalidate: true },
-    h("div.top", {}, h("h2", {}, title), shut),
     fields,
     h("button", {}, "Guardar"),
     removal && h("button.danger", { type: "button", click: remove }, removal.label),
   );
-  const dialog = h("dialog", { "aria-label": title, close: () => dialog.remove() }, form);
-  // Inside the screen, so that it goes away with it.
-  document.querySelector("main").append(dialog);
-  dialog.showModal();
+  openDialog(title, form, "Cerrar sin guardar");
 }
 
 const dueField = (name, value) => field("Vence el", { type: "date", name, value });

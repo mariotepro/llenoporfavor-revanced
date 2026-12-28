@@ -124,9 +124,11 @@ def vehicle(value: dict) -> dict:
         "parts": parts(value),
         "notes": text(value, "notes", "long"),
     }
-    # The phones with an old version of the app do not know it, and must not delete it.
+    # The phones with an old version of the app do not know these, and must not delete them.
     if "bought_on" in value:
         found["bought_on"] = day(value, "bought_on")
+    if "photo" in value:
+        found["photo"] = text(value, "photo", "code")
     return found
 
 

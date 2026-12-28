@@ -22,8 +22,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const YEAR_DAYS = 365;
 const CHART_MONTHS = 6;
 export const CHART_DOTS = 8;
-// The dots are worth a round number of euros.
+// The dots are worth a round number of euros or kilometers.
 const CHART_STEP = 1000;
+const KM_STEP = 10;
 // It keeps the symbol in the same line as the amount.
 const NO_BREAK_SPACE = "\u00a0";
 
@@ -104,18 +105,33 @@ export function previousMonth(month, back = 1) {
   return [Math.floor(months / 12), String((months % 12) + 1).padStart(2, "0")].join("-");
 }
 
-// Returns the last months as columns of dots, and how many euros a dot is.
-export function chart(expenses, now = today()) {
-  const sums = new Map(addUp(paid(expenses).map((e) => ({ cents: e.cents, month: e.day.slice(0, 7) })), "month"));
+// Returns the last months as columns of dots, and how much a dot is. "unit" is how much of what is added up is one.
+function columnsOf(sums, step, unit, now) {
   const months = Array.from({ length: CHART_MONTHS }, (_, i) => previousMonth(now.slice(0, 7), CHART_MONTHS - 1 - i));
-  const spent = months.map((month) => sums.get(month) ?? 0);
-  const dot = Math.max(1, Math.ceil(Math.max(...spent) / (CHART_DOTS * CHART_STEP))) * CHART_STEP;
+  const found = months.map((month) => sums.get(month) ?? 0);
+  const dot = Math.max(1, Math.ceil(Math.max(...found) / (CHART_DOTS * step))) * step;
   const columns = months.map((month, index) => ({
     name: SHORT_MONTHS[month.slice(5) - 1],
-    euros: show(Math.round(spent[index] / 100)),
-    dots: spent[index] ? Math.max(1, Math.round(spent[index] / dot)) : 0,
+    amount: show(Math.round(found[index] / unit)),
+    dots: found[index] ? Math.max(1, Math.round(found[index] / dot)) : 0,
   }));
-  return { columns, dot: show(dot / 100), cents: spent.reduce((sum, cents) => sum + cents, 0) };
+  return { columns, dot: show(dot / unit), total: found.reduce((sum, one) => sum + one, 0) };
+}
+
+export function chart(expenses, now = today()) {
+  const sums = new Map(addUp(paid(expenses).map((e) => ({ cents: e.cents, month: e.day.slice(0, 7) })), "month"));
+  const { total: cents, ...drawn } = columnsOf(sums, CHART_STEP, 100, now);
+  return { ...drawn, cents };
+}
+
+// The kilometers between two refuelings go to the month of the second one.
+export function kilometersChart(fills, now = today()) {
+  const sums = new Map();
+  for (const { day, since } of fills) {
+    const month = day.slice(0, 7);
+    sums.set(month, (sums.get(month) ?? 0) + (since ?? 0));
+  }
+  return columnsOf(sums, KM_STEP, 1, now);
 }
 
 // Compares this month with the previous one up to the same day.
@@ -132,24 +148,32 @@ export function versusLastMonth(expenses, now = today()) {
   return [amount ? words : "Lo mismo", MONTHS[lastMonth.slice(5) - 1]];
 }
 
-// Returns the hundredths of a liter and the kilometers between each two full tanks of one vehicle.
-export function consumption(expenses) {
-  const fills = expenses.filter((e) => e.kind === "repostaje" && e.km).sort((a, b) => a.km - b.km);
-  const trips = [];
+const byAge = (a, b) => a.day.localeCompare(b.day) || (a.km ?? 0) - (b.km ?? 0);
+
+// Returns the refuelings of one vehicle, the oldest first, with the kilometers since the previous one. Each full tank has
+// also the trip since the one before: the hundredths of a liter used and the kilometers.
+export function refuelings(expenses) {
+  const fills = expenses.filter((e) => e.kind === "repostaje").sort(byAge);
   let used = 0;
   let start = null;
-  for (const fill of fills) {
-    used += fill.hundredths ?? 0;
-    if (fill.is_full) {
-      if (start !== null && used && fill.km > start) {
-        trips.push([used, fill.km - start]);
-      }
+  let before = 0;
+  return fills.map((fill) => {
+    const { km, hundredths, is_full: isFull } = fill;
+    const found = { ...fill, since: before && km > before ? km - before : null, trip: null };
+    // A reading below the previous one is a mistake, and going back to it would count those kilometers twice.
+    before = Math.max(km ?? 0, before);
+    // Without the liters of one, those of the whole trip are unknown.
+    used = hundredths && used !== null ? used + hundredths : null;
+    if (isFull && km) {
+      found.trip = start && used && km > start ? [used, km - start] : null;
       used = 0;
-      start = fill.km;
+      start = km;
     }
-  }
-  return trips;
+    return found;
+  });
 }
+
+export const consumption = (expenses) => refuelings(expenses).map(({ trip }) => trip).filter(Boolean);
 
 export function per100Km(trips) {
   if (!trips.length) {
@@ -160,15 +184,15 @@ export function per100Km(trips) {
   return show(Math.round((used * 10) / km), 1);
 }
 
+// Returns the thousandths of a euro that each liter cost, or nothing if it is not known.
+// The one of the pump is exact. Working it out may be a thousandth away, because the liters are rounded.
+export const priceOf = ({ price, cents, hundredths }) =>
+  price || (hundredths && cents ? Math.round((cents * 1000) / hundredths) : null);
+
 // Returns what the last liter cost, and the first one in a year. All have to be of the same fuel, the latest first.
 export function literPrices(fills, now = today()) {
-  const measured = paid(fills).filter((e) => (e.price || (e.hundredths && e.cents)) && daysLeft(e.day, now) > -YEAR_DAYS);
-  const prices = measured.map(({ day, vehicle, price, cents, hundredths }) => ({
-    day,
-    vehicle,
-    // The one of the pump is exact. Working it out may be a thousandth away, because the liters are rounded.
-    price: price || Math.round((cents * 1000) / hundredths),
-  }));
+  const measured = paid(fills).filter((e) => priceOf(e) && daysLeft(e.day, now) > -YEAR_DAYS);
+  const prices = measured.map((e) => ({ day: e.day, vehicle: e.vehicle, price: priceOf(e) }));
   return { last: prices[0], first: prices.length > 1 ? prices.at(-1) : null };
 }
 
