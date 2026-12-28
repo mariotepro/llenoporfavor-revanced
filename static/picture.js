@@ -19,6 +19,12 @@ function addressOf(code) {
   return addresses.get(code);
 }
 
+// Without this, the phone would keep in memory the photos that are no longer used.
+function forget(code) {
+  addresses.get(code)?.then(URL.revokeObjectURL, () => {});
+  addresses.delete(code);
+}
+
 // Shows the photo of a vehicle, or something else if it cannot be seen.
 export function picture({ photo }, alt, instead) {
   const image = h("img.picture", { alt });
@@ -40,6 +46,7 @@ async function save(vehicle, actions, photo, notice) {
   try {
     await actions.save([vehicleChange(vehicle, { photo })]);
     await actions.stay(notice);
+    forget(vehicle.photo);
   } catch (error) {
     complain(error);
   }

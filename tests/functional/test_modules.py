@@ -237,6 +237,9 @@ def test_consumption(figures, fills, trips):
 def test_the_kilometers_since_the_previous_refueling(figures):
     fills = [fill(1000, 5000), fill(1500, 3000, False), fill(1500, 3000), fill(2100, 3000)]
     assert [one["since"] for one in figures("refuelings", fills)] == [None, 500, None, 600]
+    # The second reading is a mistake.
+    fills = [fill(1500, 3000, day=DAYS[0]), fill(500, 3000, day=DAYS[1]), fill(1600, 3000, day=DAYS[2])]
+    assert [one["since"] for one in figures("refuelings", fills)] == [None, None, 100]
 
 
 def test_the_chart_of_kilometers(figures):

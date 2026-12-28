@@ -156,11 +156,12 @@ export function refuelings(expenses) {
   const fills = expenses.filter((e) => e.kind === "repostaje").sort(byAge);
   let used = 0;
   let start = null;
-  let before = null;
+  let before = 0;
   return fills.map((fill) => {
     const { km, hundredths, is_full: isFull } = fill;
-    const found = { ...fill, since: km > before && before ? km - before : null, trip: null };
-    before = km || before;
+    const found = { ...fill, since: before && km > before ? km - before : null, trip: null };
+    // A reading below the previous one is a mistake, and going back to it would count those kilometers twice.
+    before = Math.max(km ?? 0, before);
     // Without the liters of one, those of the whole trip are unknown.
     used = hundredths && used !== null ? used + hundredths : null;
     if (isFull && km) {
